@@ -108,6 +108,10 @@ export interface PaletteMappingContext {
 export interface PaletteDial {
   id: string;
   seed: string;
+  /** A dark value of its own, which anchors the dark shades. */
+  dark?: string;
+  /** Set for one mode only: it moves that mode only. */
+  only?: PaletteMode;
 }
 
 /** A family of a palette config: the generator's family input, and any key of the author's. */
@@ -480,7 +484,6 @@ export function compositeOver(
   return over.map((c, i) => c * alpha + under[i] * (1 - alpha)) as ColorTriple;
 }
 
-/** A ratio to two decimals. */
 /** A ratio cut down to two decimals, never rounded up past a need. */
 export const round = (r: number): number => Math.floor(r * 100 + 1e-9) / 100;
 
@@ -868,11 +871,27 @@ export function anchorDarkFills(
   context: PaletteMappingContext,
   replaced: (id: string, stop: number) => void = () => {},
 ): ConfigFamily[] {
-  const t = paletteTools(generateTonalPalette(asRequest(config)), context);
+  const generated = generateTonalPalette(asRequest(config));
+  const t = paletteTools(generated, context);
   const add: string[] = [];
+  /** The color a family's dark shades hold: its own dark value, else its seed. */
+  const darkColor = (id: string): string => {
+    const f = dials.find(x => x.id === id);
+    return (f?.dark ?? f?.seed) as string;
+  };
   for (const [id, fill] of Object.entries(fills)) {
-    const seed = dials.find(f => f.id === id)?.seed as string;
-    const check = darkExact(t, id, seed);
+    const own = dials.find(f => f.id === id)?.dark;
+    // A dark value of its own sits at the dark shade nearest its lightness.
+    if (own) {
+      fill.stop =
+        nearestByLightness(
+          (
+            generated.palette as Record<string, {dark?: Record<string, string>}>
+          )[id]?.dark,
+          own,
+        ) ?? fill.stop;
+    }
+    const check = darkExact(t, id, darkColor(id));
     Object.assign(fill, {why: check.why, ratio: check.ratio});
     if (check.ok) {
       add.push(id);
@@ -887,7 +906,7 @@ export function anchorDarkFills(
       const anchor = {
         mode: 'dark',
         stop: fills[id].stop,
-        color: f.seed,
+        color: darkColor(id),
         policy: 'exact',
       };
       const own: {mode: string; stop: number}[] = f.anchors ?? [];
@@ -918,6 +937,26 @@ export function anchorDarkFills(
     }
   }
   return next.families;
+}
+
+/** The stop of a ramp whose color is nearest a color in lightness. */
+function nearestByLightness(
+  ramp: Record<string, string> | undefined,
+  color: string,
+): number | null {
+  if (!ramp) {
+    return null;
+  }
+  const L = hexToOklch(color).L;
+  let best: number | null = null;
+  let gap = Infinity;
+  for (const [stop, c] of Object.entries(ramp)) {
+    const d = Math.abs(hexToOklch(c).L - L);
+    if (d < gap) {
+      [best, gap] = [Number(stop), d];
+    }
+  }
+  return best;
 }
 
 /** An accent or status fill at its seed's stop, before dark mode is settled. */
@@ -1709,6 +1748,30 @@ export function mapPalette(
 
   const categories = mapCategories();
   const statuses = mapStatuses();
+  // An accent set as a token for one mode moves that mode only: every value
+  // the palette gives keeps the base theme's in the other.
+  const only = dials.find(f => f.id === 'accent')?.only;
+  if (only) {
+    const other: PaletteMode = only === 'light' ? 'dark' : 'light';
+    // Nothing the palette draws shows in that mode, so nothing is checked
+    // there.
+    for (let i = checks.length - 1; i >= 0; i--) {
+      if (checks[i].mode === other) {
+        checks.splice(i, 1);
+      }
+    }
+    for (const [k, v] of Object.entries(tokens)) {
+      const kept = base?.[other]?.[k];
+      if (kept == null) {
+        delete tokens[k];
+        continue;
+      }
+      tokens[k] = {
+        ...v,
+        [other]: {stop: 0, color: String(kept), family: 'literal'},
+      };
+    }
+  }
   /**
    * The status roles the theme leaves unset, from the palette's families of
    * them (deriveStatusColors), written as its shades; a token set by hand

@@ -21,6 +21,7 @@ import {
 } from './generator.mjs';
 import {
   CATEGORY_HUES,
+  cvdClashes,
   deriveCodeColors,
   deriveLookColors,
   deriveStatusColors,
@@ -134,6 +135,7 @@ import {
  * @property {Record<string, Partial<Record<PaletteMode, string>>>} exact Main tokens set exactly, per mode: the color's fill gives way to them.
  * @property {Record<string, string>} unread Main tokens set exactly to a value that is not one readable color in some mode, as written.
  * @property {Record<string, Partial<Record<PaletteMode, StopRef>>> | null} lift Lifted secondary text per background token of LIFT_PARTS, per mode; null without one.
+ * @property {Array<{ a: string; b: string; vision: 'red-weak' | 'green-weak'; mode: PaletteMode; colors: [string, string]; }>} cvd Status fills someone red-weak or green-weak may not tell apart.
  * @property {string[]} code The code colors that keep the base theme's because none of their family's stops reads on the code background and the page.
  * @property {{token: string; mode: PaletteMode; pair: BasePair; ratio: number}[]} kept The look's colors kept at the base theme's in a mode, because a text/fill pair the base theme draws with them would not read.
  * @property {{ roles: Record<string, 'derived' | 'unreadable' | 'alike'>; why: string[]; }} statuses The status roles the theme leaves unset, each derived from the look or kept at the base theme's, and why.
@@ -2308,6 +2310,49 @@ export function mapPalette(candidate, dials, fills, context) {
   const categories = mapCategories();
   const statuses = mapStatuses();
   const code = mapCode();
+  const cvd = statusClashes();
+  /**
+   * The status fills, as the theme shows them, that someone red-weak or
+   * green-weak may not tell apart, in each mode, where the theme changed at
+   * least one of the two (a base theme's own pair is the base's).
+   * @returns {PaletteMapping['cvd']}
+   */
+  function statusClashes() {
+    /**
+     * @type {PaletteMapping['cvd']}
+     */
+    const out = [];
+    const words = ['info', 'success', 'warning', 'error'];
+    for (const m of modes) {
+      /**
+       * @type {Record<string, string>}
+       */
+      const fills = {};
+      for (const w of words) {
+        const k = `--color-${w}`;
+        const v =
+          exactOf(k, m) ??
+          tokens[k]?.[m]?.color ??
+          t.colorIn(String(base?.[m]?.[k] ?? ''), m);
+        const rgb = v ? parseColor(v) : null;
+        if (v && rgb && alphaOf(v) >= 1) {
+          fills[w] = hex(rgb);
+        }
+      }
+      const changed =
+        /**
+         * @param {string} w
+         * @returns {boolean}
+         */
+        w => `--color-${w}` in tokens || exactOf(`--color-${w}`, m) != null;
+      for (const c of cvdClashes(fills)) {
+        if (changed(c.a) || changed(c.b)) {
+          out.push({...c, mode: m, colors: [fills[c.a], fills[c.b]]});
+        }
+      }
+    }
+    return out;
+  }
   /**
    * The status roles the theme leaves unset, from the palette's families of
    * them (deriveStatusColors), written as its shades; a token set by hand
@@ -2417,6 +2462,7 @@ export function mapPalette(candidate, dials, fills, context) {
     lift,
     categories,
     statuses,
+    cvd,
     code,
     kept: keptAtBase,
   };

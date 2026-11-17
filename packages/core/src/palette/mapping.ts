@@ -21,6 +21,7 @@ import {
 import type {TonalPaletteCandidate, TonalPaletteGenerationInput} from './types';
 import {
   CATEGORY_HUES,
+  cvdClashes,
   deriveCodeColors,
   deriveLookColors,
   deriveStatusColors,
@@ -174,6 +175,14 @@ export interface PaletteMapping {
   unread: Record<string, string>;
   /** Lifted secondary text per background token of LIFT_PARTS, per mode; null without one. */
   lift: Record<string, Partial<Record<PaletteMode, StopRef>>> | null;
+  /** Status fills someone red-weak or green-weak may not tell apart. */
+  cvd: Array<{
+    a: string;
+    b: string;
+    vision: 'red-weak' | 'green-weak';
+    mode: PaletteMode;
+    colors: [string, string];
+  }>;
   /** The code colors that keep the base theme's because none of their family's stops reads on the code background and the page. */
   code: string[];
   /** The look's colors kept at the base theme's in a mode, because a text/fill pair the base theme draws with them would not read. */
@@ -2014,6 +2023,38 @@ export function mapPalette(
   const categories = mapCategories();
   const statuses = mapStatuses();
   const code = mapCode();
+  const cvd = statusClashes();
+  /**
+   * The status fills, as the theme shows them, that someone red-weak or
+   * green-weak may not tell apart, in each mode, where the theme changed at
+   * least one of the two (a base theme's own pair is the base's).
+   */
+  function statusClashes(): PaletteMapping['cvd'] {
+    const out: PaletteMapping['cvd'] = [];
+    const words = ['info', 'success', 'warning', 'error'];
+    for (const m of modes) {
+      const fills: Record<string, string> = {};
+      for (const w of words) {
+        const k = `--color-${w}`;
+        const v =
+          exactOf(k, m) ??
+          tokens[k]?.[m]?.color ??
+          t.colorIn(String(base?.[m]?.[k] ?? ''), m);
+        const rgb = v ? parseColor(v) : null;
+        if (v && rgb && alphaOf(v) >= 1) {
+          fills[w] = hex(rgb);
+        }
+      }
+      const changed = (w: string): boolean =>
+        `--color-${w}` in tokens || exactOf(`--color-${w}`, m) != null;
+      for (const c of cvdClashes(fills)) {
+        if (changed(c.a) || changed(c.b)) {
+          out.push({...c, mode: m, colors: [fills[c.a], fills[c.b]]});
+        }
+      }
+    }
+    return out;
+  }
   /**
    * The status roles the theme leaves unset, from the palette's families of
    * them (deriveStatusColors), written as its shades; a token set by hand
@@ -2122,6 +2163,7 @@ export function mapPalette(
     lift,
     categories,
     statuses,
+    cvd,
     code,
     kept: keptAtBase,
   };

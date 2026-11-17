@@ -21,6 +21,7 @@ import {
 } from './generator.mjs';
 import {
   CATEGORY_HUES,
+  deriveCodeColors,
   deriveLookColors,
   deriveStatusColors,
   lookSeeds,
@@ -133,6 +134,7 @@ import {
  * @property {Record<string, Partial<Record<PaletteMode, string>>>} exact Main tokens set exactly, per mode: the color's fill gives way to them.
  * @property {Record<string, string>} unread Main tokens set exactly to a value that is not one readable color in some mode, as written.
  * @property {Record<string, Partial<Record<PaletteMode, StopRef>>> | null} lift Lifted secondary text per background token of LIFT_PARTS, per mode; null without one.
+ * @property {string[]} code The code colors that keep the base theme's because none of their family's stops reads on the code background and the page.
  * @property {{token: string; mode: PaletteMode; pair: BasePair; ratio: number}[]} kept The look's colors kept at the base theme's in a mode, because a text/fill pair the base theme draws with them would not read.
  * @property {{ roles: Record<string, 'derived' | 'unreadable' | 'alike'>; why: string[]; }} statuses The status roles the theme leaves unset, each derived from the look or kept at the base theme's, and why.
  * @property {{ badges: DerivedState; chart: DerivedState; merged: string[]; unreadable: string[]; }} categories Whether the category colors (Badge, Token, Card tints) and the chart colors follow the look, and the hues a refused mapping would draw alike.
@@ -1232,7 +1234,7 @@ export function planPaletteRequest(dials, options, context) {
 }
 /**
  * Whether a token is one the look derives: a category color (Badge, Token,
- * Card tint) or a chart color.
+ * Card tint), a chart color, a code color or the overlay scrim.
  */
 export const isLookToken =
   /**
@@ -1240,7 +1242,7 @@ export const isLookToken =
    * @returns {boolean}
    */
   token =>
-    /^--color-(?:(?:background|text|icon|border)-(?:red|orange|yellow|green|teal|cyan|blue|purple|pink|gray)|data-[a-z0-9-]+)$/.test(
+    /^--color-(?:(?:background|text|icon|border)-(?:red|orange|yellow|green|teal|cyan|blue|purple|pink|gray)|data-[a-z0-9-]+|syntax-(?:keyword|string|comment|number|function|type|variable|operator|constant|tag|attribute|property|punctuation|background)|overlay)$/.test(
       token,
     );
 /** The text a card tint carries, as the look gives it. */
@@ -2270,6 +2272,7 @@ export function mapPalette(candidate, dials, fills, context) {
         );
   const categories = mapCategories();
   const statuses = mapStatuses();
+  const code = mapCode();
   /**
    * The status roles the theme leaves unset, from the palette's families of
    * them (deriveStatusColors), written as its shades; a token set by hand
@@ -2307,6 +2310,28 @@ export function mapPalette(candidate, dials, fills, context) {
       tokens[k] = {family: v.family, light: v.light, dark: v.dark};
     }
     return {roles: derived.roles, why: derived.why};
+  }
+  /**
+   * The code colors and the overlay scrim, from the palette
+   * (deriveCodeColors); a token set by hand keeps its value. Returns the
+   * roles that keep the base theme's.
+   * @returns {string[]}
+   */
+  function mapCode() {
+    const derived = deriveCodeColors({
+      palette:
+        /** @type {Record< string, Record<PaletteMode, Record<string | number, string>> >} */ (
+          /** @type {unknown} */ (candidate.palette)
+        ),
+      stops,
+      modes,
+      grounds: m => lookColors(LOOK_GROUNDS, m),
+      wanted: k => has(k) && !setExactly(k),
+    });
+    for (const [k, v] of Object.entries(derived.tokens)) {
+      tokens[k] = {family: v.family, light: v.light, dark: v.dark};
+    }
+    return derived.unreadable;
   }
   const keptAtBase = keepWhereBaseReads(
     tokens,
@@ -2357,6 +2382,7 @@ export function mapPalette(candidate, dials, fills, context) {
     lift,
     categories,
     statuses,
+    code,
     kept: keptAtBase,
   };
 }

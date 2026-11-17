@@ -21,6 +21,7 @@ import {
 import type {TonalPaletteCandidate, TonalPaletteGenerationInput} from './types';
 import {
   CATEGORY_HUES,
+  deriveCodeColors,
   deriveLookColors,
   deriveStatusColors,
   lookSeeds,
@@ -173,6 +174,8 @@ export interface PaletteMapping {
   unread: Record<string, string>;
   /** Lifted secondary text per background token of LIFT_PARTS, per mode; null without one. */
   lift: Record<string, Partial<Record<PaletteMode, StopRef>>> | null;
+  /** The code colors that keep the base theme's because none of their family's stops reads on the code background and the page. */
+  code: string[];
   /** The look's colors kept at the base theme's in a mode, because a text/fill pair the base theme draws with them would not read. */
   kept: {token: string; mode: PaletteMode; pair: BasePair; ratio: number}[];
   /** The status roles the theme leaves unset, each derived from the look or kept at the base theme's, and why. */
@@ -1060,10 +1063,10 @@ export function planPaletteRequest(
 
 /**
  * Whether a token is one the look derives: a category color (Badge, Token,
- * Card tint) or a chart color.
+ * Card tint), a chart color, a code color or the overlay scrim.
  */
 export const isLookToken = (token: string): boolean =>
-  /^--color-(?:(?:background|text|icon|border)-(?:red|orange|yellow|green|teal|cyan|blue|purple|pink|gray)|data-[a-z0-9-]+)$/.test(
+  /^--color-(?:(?:background|text|icon|border)-(?:red|orange|yellow|green|teal|cyan|blue|purple|pink|gray)|data-[a-z0-9-]+|syntax-(?:keyword|string|comment|number|function|type|variable|operator|constant|tag|attribute|property|punctuation|background)|overlay)$/.test(
     token,
   );
 
@@ -1977,6 +1980,7 @@ export function mapPalette(
       );
   const categories = mapCategories();
   const statuses = mapStatuses();
+  const code = mapCode();
   /**
    * The status roles the theme leaves unset, from the palette's families of
    * them (deriveStatusColors), written as its shades; a token set by hand
@@ -2013,6 +2017,27 @@ export function mapPalette(
       tokens[k] = {family: v.family, light: v.light, dark: v.dark};
     }
     return {roles: derived.roles, why: derived.why};
+  }
+  /**
+   * The code colors and the overlay scrim, from the palette
+   * (deriveCodeColors); a token set by hand keeps its value. Returns the
+   * roles that keep the base theme's.
+   */
+  function mapCode(): string[] {
+    const derived = deriveCodeColors({
+      palette: candidate.palette as unknown as Record<
+        string,
+        Record<PaletteMode, Record<string | number, string>>
+      >,
+      stops,
+      modes,
+      grounds: m => lookColors(LOOK_GROUNDS, m),
+      wanted: k => has(k) && !setExactly(k),
+    });
+    for (const [k, v] of Object.entries(derived.tokens)) {
+      tokens[k] = {family: v.family, light: v.light, dark: v.dark};
+    }
+    return derived.unreadable;
   }
   const keptAtBase = keepWhereBaseReads(
     tokens,
@@ -2064,6 +2089,7 @@ export function mapPalette(
     lift,
     categories,
     statuses,
+    code,
     kept: keptAtBase,
   };
 }

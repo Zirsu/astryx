@@ -19,7 +19,12 @@ import {
   generateTonalPalette,
   perceptualDelta,
 } from './generator.mjs';
-import {deriveLookColors, lookSeeds} from './derive-look.mjs';
+import {
+  deriveLookColors,
+  deriveStatusColors,
+  lookSeeds,
+  statusSeeds,
+} from './derive-look.mjs';
 
 /** @typedef {import('./types.mjs').TonalPaletteCandidate} TonalPaletteCandidate */
 
@@ -123,6 +128,7 @@ import {deriveLookColors, lookSeeds} from './derive-look.mjs';
  * @property {Record<string, Partial<Record<PaletteMode, string>>>} exact Main tokens set exactly, per mode: the color's fill gives way to them.
  * @property {Record<string, string>} unread Main tokens set exactly to a value that is not one readable color in some mode, as written.
  * @property {Record<string, Partial<Record<PaletteMode, StopRef>>> | null} lift Lifted secondary text per background token of LIFT_PARTS, per mode; null without one.
+ * @property {{ roles: Record<string, 'derived' | 'unreadable' | 'alike'>; why: string[]; }} statuses The status roles the theme leaves unset, each derived from the look or kept at the base theme's, and why.
  * @property {{ badges: DerivedState; chart: DerivedState; merged: string[]; unreadable: string[]; }} categories Whether the category colors (Badge, Token, Card tints) and the chart colors follow the look, and the hues a refused mapping would draw alike.
  */
 
@@ -912,6 +918,7 @@ export function paletteTools(candidate, context) {
     solid,
     surfaces,
     onFor,
+    onChoices,
     page,
     neutral,
     contrast,
@@ -1123,6 +1130,35 @@ export function planPaletteRequest(dials, options, context) {
   // colors.
   const derived = lookSeeds(dials.find(d => d.id === 'accent')?.seed);
   for (const [id, seed] of Object.entries(derived)) {
+    if (!config.families.some(f => f?.id === id)) {
+      config.families.push({
+        id,
+        name: id[0].toUpperCase() + id.slice(1),
+        seed,
+      });
+    }
+  }
+  // So do the status roles the theme leaves unset, from the base theme's
+  // color for each (statusSeeds).
+  const unset = Object.keys(STATUS_TOKEN).filter(
+    d => !dials.some(f => f.id === d),
+  );
+  /**
+   * @type {Record<string, string>}
+   */
+  const baseColors = {};
+  for (const d of unset) {
+    const v = context.base?.light?.[`--color-${STATUS_TOKEN[d]}`];
+    const rgb = v ? context.reader.rgb(v) : null;
+    if (rgb && context.reader.alpha(String(v)) >= 1) {
+      baseColors[d] = hex(rgb);
+    }
+  }
+  const seeds = statusSeeds(
+    baseColors,
+    dials.find(d => d.id === 'accent')?.seed,
+  );
+  for (const [id, seed] of Object.entries(seeds)) {
     if (!config.families.some(f => f?.id === id)) {
       config.families.push({
         id,
@@ -1885,6 +1921,45 @@ export function mapPalette(candidate, dials, fills, context) {
     }
   }
   const categories = mapCategories();
+  const statuses = mapStatuses();
+  /**
+   * The status roles the theme leaves unset, from the palette's families of
+   * them (deriveStatusColors), written as its shades; a token set by hand
+   * keeps its value, and a role that cannot be drawn readable and apart
+   * from the accent keeps the base theme's.
+   * @returns {PaletteMapping['statuses']}
+   */
+  function mapStatuses() {
+    const pal =
+      /** @type {Record< string, Record<PaletteMode, Record<string | number, string>> >} */ (
+        /** @type {unknown} */ (candidate.palette)
+      );
+    const roles = Object.keys(STATUS_TOKEN).filter(
+      d => !dials.some(f => f.id === d) && pal[d],
+    );
+    if (!roles.length) {
+      return {roles: {}, why: []};
+    }
+    const derived = deriveStatusColors({
+      palette: pal,
+      stops,
+      modes,
+      roles,
+      grounds: m => surfaces(m, 'neutral').map(([, c]) => c),
+      inks: (m, id) =>
+        t.onChoices(id, m).map(r => ({
+          stop: r.stop,
+          color: r.color,
+          family: String(r.family ?? 'neutral'),
+        })),
+      accent: m => tokens['--color-accent']?.[m]?.color ?? null,
+      wanted: k => has(k) && !setExactly(k),
+    });
+    for (const [k, v] of Object.entries(derived.tokens)) {
+      tokens[k] = {family: v.family, light: v.light, dark: v.dark};
+    }
+    return {roles: derived.roles, why: derived.why};
+  }
   /**
    * The category colors (Badge, Token and Card tints) and the chart colors
    * the palette derives (deriveLookColors), written as its shades. A token
@@ -1951,6 +2026,7 @@ export function mapPalette(candidate, dials, fills, context) {
     unread,
     lift,
     categories,
+    statuses,
   };
 }
 /**

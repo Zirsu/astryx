@@ -44,6 +44,7 @@ import {
   deriveStatusRoleTokens,
   resolveModes,
 } from './statusRoleDerivation';
+import {deriveFilledStatePaints, type ButtonRules} from './filledStatePaint';
 import {cssVar, classPrefix, dataAttrNamespace} from '../naming';
 import {
   analyzeDeclarationValue,
@@ -981,6 +982,14 @@ export function generateThemeRules(
   const tokenRules = tokenBlock(theme, '', sink, [
     ...Object.entries(theme.tokens),
     ...rootAliases,
+    // Each filled Button variant's hover and pressed paint, measured on this
+    // theme's own fill and label (filledStatePaint.ts).
+    ...deriveFilledStatePaints(
+      theme.tokens,
+      theme.localTokens,
+      withoutUnsetComponents(theme.components)?.button as
+        ButtonRules | undefined,
+    ),
   ]);
   if (tokenRules !== null) {
     parts.push(tokenRules);

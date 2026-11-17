@@ -74,6 +74,7 @@ import {ButtonHitAreaContext} from './buttonHitArea';
 import {touchHitAreaStyles} from '../internal/touchHitArea.stylex';
 import {useLinkComponent} from '../Link/useLinkComponent';
 import type {LinkComponentType} from '../Link/types';
+import {filledStatePaintVars} from '../theme/filledStatePaint.stylex';
 import {themeProps} from '../utils/themeProps';
 import {focusOutlineProps} from '../utils/focusOutline.stylex';
 import {interactionOverlayStyles} from '../utils/interactionOverlay.stylex';
@@ -314,23 +315,16 @@ const elevationStyles = stylex.create({
 });
 
 /**
+ * A filled variant paints its hover and press with its own paint, which keeps
+ * its label at 4.5:1 and shows on its fill (filledStatePaint.ts); the page
+ * overlay tints one way only and vanishes on some fills. A theme's own button
+ * rule for these tokens still wins.
+ *
  * Variant styles using backgroundImage for layered colors
  * Pseudo-classes are nested within properties per StyleX recommendation
  * Overlay is stacked on top of base color using multiple linear-gradients
  * Focus outline is shared across variants for consistent keyboard affordance.
  */
-/**
- * A filled button's hover and press paint: its own label colour over the
- * fill. The page overlay tints one way only (darker in light mode, lighter in
- * dark), so it vanishes on a fill already at that end, such as a near-black
- * or a pale accent. The label always contrasts with its fill, so a tint toward
- * it shows on any fill. A theme's own button rule for these tokens still
- * wins.
- */
-const FILLED_HOVER_PAINT = 'color-mix(in srgb, currentColor 12%, transparent)';
-const FILLED_PRESSED_PAINT =
-  'color-mix(in srgb, currentColor 20%, transparent)';
-
 const variants = stylex.create({
   // Primary and destructive pass their colour pair to their content. A neutral
   // Badge there paints the pair inverted, so it keeps the pair's contrast.
@@ -339,14 +333,18 @@ const variants = stylex.create({
     color: colorVars['--color-on-accent'],
     '--_button-fill': colorVars['--color-accent'],
     '--_button-on-fill': colorVars['--color-on-accent'],
-    [colorVars['--color-overlay-hover'] as string]: FILLED_HOVER_PAINT,
-    [colorVars['--color-overlay-pressed'] as string]: FILLED_PRESSED_PAINT,
+    [colorVars['--color-overlay-hover'] as string]:
+      filledStatePaintVars['--_button-primary-hover'],
+    [colorVars['--color-overlay-pressed'] as string]:
+      filledStatePaintVars['--_button-primary-pressed'],
   },
   secondary: {
     backgroundColor: colorVars['--color-neutral'],
     color: colorVars['--color-text-primary'],
-    [colorVars['--color-overlay-hover'] as string]: FILLED_HOVER_PAINT,
-    [colorVars['--color-overlay-pressed'] as string]: FILLED_PRESSED_PAINT,
+    [colorVars['--color-overlay-hover'] as string]:
+      filledStatePaintVars['--_button-secondary-hover'],
+    [colorVars['--color-overlay-pressed'] as string]:
+      filledStatePaintVars['--_button-secondary-pressed'],
   },
   ghost: {
     backgroundColor: 'transparent',
@@ -357,8 +355,10 @@ const variants = stylex.create({
     color: colorVars['--color-on-error'],
     '--_button-fill': colorVars['--color-error'],
     '--_button-on-fill': colorVars['--color-on-error'],
-    [colorVars['--color-overlay-hover'] as string]: FILLED_HOVER_PAINT,
-    [colorVars['--color-overlay-pressed'] as string]: FILLED_PRESSED_PAINT,
+    [colorVars['--color-overlay-hover'] as string]:
+      filledStatePaintVars['--_button-destructive-hover'],
+    [colorVars['--color-overlay-pressed'] as string]:
+      filledStatePaintVars['--_button-destructive-pressed'],
     // Forced colors replace the fill with ButtonFace; the solid-variant edge
     // (`forcedColorsEdge`) keeps the destructive fill's shape visible
     // (architecture:theme-tokens INV11), in this color. A border, not an

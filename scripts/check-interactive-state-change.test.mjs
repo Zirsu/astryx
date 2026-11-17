@@ -1,109 +1,60 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
 /**
- * @file Buttons change visibly on hover and on press, with no theme and in
- *   every official theme
- * @input Core's button paints and default tokens, the official themes'
- *   token maps and button rules
- * @output A failure for each theme (or Core alone), mode and button variant
- *   whose hover or pressed paint over its fill looks the same as at rest
+ * @file Filled buttons keep their label readable and change visibly on hover
+ *   and on press, with no theme and in every official theme
+ * @input Core's built theme compilation (filledStatePaint) and the official
+ *   themes' token maps and button rules
+ * @output A failure for each theme (or Core alone), mode and filled variant
+ *   whose label reads under 4.5:1 at rest, hovered or pressed, or whose hover
+ *   or press does not visibly change the fill
  * @position Theme guard beside the text contrast checks
  *
- * Core paints a button's hover and press as `--color-overlay-hover` and
- * `--color-overlay-pressed` over the variant's fill. A filled variant sets
- * both to a tint of its own label colour; a theme's button rule may set them
- * again. The step counted is the one the look check uses: a pixel changes
- * when its red, green and blue move by more than 24 in total.
+ * A filled variant paints its hover and press with the paint Core derives
+ * for its own fill and label; a theme's button rule for the overlay tokens
+ * wins. The visible step is the look check's: a pixel changes when its red,
+ * green and blue move by more than 24 in total; a press moves twice as far.
  */
 
-import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
-import {compositeOver} from '../packages/core/src/theme/contrast.ts';
-import {parseColor} from '../packages/core/src/utils/color.ts';
-import {
-  FIRST_PARTY_THEMES,
-  MODES,
-  resolveColor,
-  themeTokens,
-} from './lib/theme-contrast.mjs';
+import {FIRST_PARTY_THEMES} from './lib/theme-contrast.mjs';
 
-const CORE = path.join(
+const CORE_DIST = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../packages/core/src',
+  '../packages/core/dist/theme',
+);
+const {
+  FILLED_VARIANTS,
+  VISIBLE_STEP,
+  colorStep,
+  deriveFilledStatePaints,
+  coreFilledStatePaints,
+} = await import(path.join(CORE_DIST, 'filledStatePaint.js'));
+const {resolveModes} = await import(
+  path.join(CORE_DIST, 'statusRoleDerivation.js')
+);
+const {composite, contrastRatio, parseConcreteColor} = await import(
+  path.join(CORE_DIST, 'statusColor.js')
 );
 
-/** Core's default color tokens, as tokens.stylex.ts writes them. */
-const CORE_TOKENS = Object.fromEntries(
-  [
-    ...fs
-      .readFileSync(path.join(CORE, 'theme/tokens.stylex.ts'), 'utf8')
-      .matchAll(/^\s*'(--color-[\w-]+)':\s*'([^']+)'/gm),
-  ].map(m => [m[1], m[2]]),
-);
+const MODES = ['light', 'dark'];
 
-/** Core's paint for a filled button's hover and press, from Button.tsx. */
-const buttonSource = fs.readFileSync(
-  path.join(CORE, 'Button/Button.tsx'),
-  'utf8',
-);
-const corePaint = (/** @type {string} */ name) =>
-  new RegExp(`const ${name} =\\s*'([^']+)'`).exec(buttonSource)?.[1];
-const FILLED_PAINT = {
-  hover: corePaint('FILLED_HOVER_PAINT'),
-  pressed: corePaint('FILLED_PRESSED_PAINT'),
+/** A token map as Core reads it: a `[light, dark]` pair as `light-dark()`. */
+const asTokens = map =>
+  Object.fromEntries(
+    Object.entries(map ?? {}).map(([k, v]) => [
+      k,
+      Array.isArray(v) ? `light-dark(${v[0]}, ${v[1]})` : v,
+    ]),
+  );
+
+/** One half of a `light-dark()` value. */
+const half = (value, mode) => {
+  const m = /^light-dark\((.*), (.*)\)$/.exec(String(value));
+  return m ? m[mode === 'light' ? 1 : 2] : String(value);
 };
-
-/** Core's fill and label for each button variant, and whether it is filled. */
-const VARIANTS = {
-  primary: {
-    fill: 'var(--color-accent)',
-    label: 'var(--color-on-accent)',
-    filled: true,
-  },
-  secondary: {
-    fill: 'var(--color-neutral)',
-    label: 'var(--color-text-primary)',
-    filled: true,
-  },
-  ghost: {fill: 'transparent', label: 'var(--color-text-primary)'},
-  destructive: {
-    fill: 'var(--color-error)',
-    label: 'var(--color-on-error)',
-    filled: true,
-  },
-};
-
-/** The smallest change a person sees, as the look check counts it. */
-const VISIBLE_STEP = 24;
-
-/** A paint mixed from the element's own text colour. */
-const LABEL_MIX =
-  /^color-mix\(in srgb, currentColor (\d+(?:\.\d+)?)%, transparent\)$/i;
-
-/**
- * @param {unknown} value
- * @param {Record<string, unknown>} tokens
- * @param {number} modeIndex
- * @param {{r: number, g: number, b: number, a: number}} label
- */
-function paintOf(value, tokens, modeIndex, label) {
-  const own = typeof value === 'string' ? value.trim() : '';
-  const named = own.startsWith('var(')
-    ? tokens[own.slice(4, -1).split(',')[0].trim()]
-    : value;
-  const raw = Array.isArray(named) ? named[modeIndex] : named;
-  const mix = typeof raw === 'string' ? LABEL_MIX.exec(raw.trim()) : null;
-  if (mix) return {...label, a: Number(mix[1]) / 100};
-  if (raw === 'transparent') return {r: 0, g: 0, b: 0, a: 0};
-  const color = resolveColor(raw, tokens, modeIndex);
-  return color == null ? null : parseColor(color);
-}
-
-/** @param {{r: number, g: number, b: number}} a @param {{r: number, g: number, b: number}} b */
-const step = (a, b) =>
-  Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b);
 
 function measurements() {
   const rows = [];
@@ -112,38 +63,60 @@ function measurements() {
     ...FIRST_PARTY_THEMES,
   };
   for (const [themeName, theme] of Object.entries(themes)) {
-    const button = theme.components?.button ?? {};
-    for (const [modeIndex, mode] of MODES.entries()) {
-      for (const [variant, core] of Object.entries(VARIANTS)) {
-        const rule = {...button.base, ...button[`variant:${variant}`]};
-        const tokens = {...CORE_TOKENS, ...themeTokens(theme, rule)};
-        const page = parseColor(
-          resolveColor(tokens['--color-background-body'], tokens, modeIndex),
-        );
-        const black = {r: 0, g: 0, b: 0, a: 1};
-        const label = paintOf(
-          rule.color ?? core.label,
-          tokens,
-          modeIndex,
-          black,
-        );
-        const fill = paintOf(
-          rule.backgroundColor ?? core.fill,
-          tokens,
-          modeIndex,
-          label,
-        );
-        const rest = page && fill ? compositeOver(fill, page) : null;
-        for (const state of /** @type {const} */ (['hover', 'pressed'])) {
+    const tokens = asTokens(theme.tokens);
+    const localTokens = asTokens(theme.localTokens);
+    const button = theme.components?.button;
+    const paints = Object.fromEntries(
+      theme === themes['Core with no theme']
+        ? coreFilledStatePaints()
+        : deriveFilledStatePaints(tokens, localTokens, button),
+    );
+    for (const [variant, core] of Object.entries(FILLED_VARIANTS)) {
+      const rule = {...button?.base, ...button?.[`variant:${variant}`]};
+      const own = {
+        '--zz-fill':
+          rule.backgroundColor === 'transparent'
+            ? '#00000000'
+            : (rule.backgroundColor ?? `var(${core.fill})`),
+        '--zz-label': rule.color ?? `var(${core.label})`,
+        '--zz-hover-fill': rule[':hover']?.backgroundColor ?? '#00000000',
+      };
+      const resolved = resolveModes({...localTokens, ...tokens, ...own});
+      for (const mode of MODES) {
+        const at = name => parseConcreteColor(resolved[mode][name]);
+        const page = at('--color-background-body');
+        const fill = composite(at('--zz-fill'), page);
+        const label = at('--zz-label');
+        const where = `${themeName} ${mode} ${variant} button`;
+        rows.push({
+          where: `${where} at rest`,
+          ratio: contrastRatio(label, fill),
+        });
+        for (const state of ['hover', 'pressed']) {
           const token = `--color-overlay-${state}`;
-          const painted =
-            rule[token] ?? (core.filled ? FILLED_PAINT[state] : tokens[token]);
-          const overlay = paintOf(painted, tokens, modeIndex, label);
-          rows.push({
-            where: `${themeName} ${mode} ${variant} button ${state}`,
-            step:
-              rest && overlay ? step(compositeOver(overlay, rest), rest) : null,
-          });
+          const value = rule[token] ?? paints[`--_button-${variant}-${state}`];
+          const raw = half(value, mode);
+          const paint = raw.startsWith('var(')
+            ? at(raw.slice(4, -1))
+            : parseConcreteColor(raw);
+          // A mouse press is also a hover; a touch press is not.
+          const hovered = composite(at('--zz-hover-fill'), fill);
+          const unders =
+            state === 'hover'
+              ? [['', hovered]]
+              : [
+                  ['', fill],
+                  [' with the mouse', hovered],
+                ];
+          for (const [how, under] of unders) {
+            const over = composite(paint, under);
+            rows.push({
+              where: `${where} ${state}${how}`,
+              ratio: contrastRatio(label, over),
+              step: colorStep(over, fill),
+              need: state === 'hover' ? VISIBLE_STEP : 2 * VISIBLE_STEP,
+            });
+          }
         }
       }
     }
@@ -151,21 +124,21 @@ function measurements() {
   return rows;
 }
 
-describe('button hover and press', () => {
+describe('filled button states', () => {
   const rows = measurements();
 
-  it("reads Core's filled paint and resolves every fill, label and overlay", () => {
-    expect(FILLED_PAINT.hover).toMatch(LABEL_MIX);
-    expect(FILLED_PAINT.pressed).toMatch(LABEL_MIX);
-    expect(rows.filter(row => row.step == null).map(row => row.where)).toEqual(
-      [],
-    );
-  });
-
-  it('changes the fill visibly on hover and on press', () => {
+  it('keep the label at 4.5:1 at rest, hovered and pressed', () => {
     expect(
       rows
-        .filter(row => row.step != null && row.step <= VISIBLE_STEP)
+        .filter(row => !(row.ratio >= 4.5))
+        .map(row => `${row.where}: ${row.ratio.toFixed(2)}:1`),
+    ).toEqual([]);
+  });
+
+  it('change the fill visibly on hover and on press', () => {
+    expect(
+      rows
+        .filter(row => row.step !== undefined && !(row.step > row.need))
         .map(row => `${row.where}: moves ${row.step.toFixed(0)}`),
     ).toEqual([]);
   });

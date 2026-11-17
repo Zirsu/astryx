@@ -1,0 +1,81 @@
+// Copyright (c) Meta Platforms, Inc. and affiliates.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import {describe, expect, it} from 'vitest';
+import {
+  colorStep,
+  coreFilledStatePaints,
+  deriveFilledStatePaints,
+  statePaintFor,
+  VISIBLE_STEP,
+} from './filledStatePaint';
+import {composite, contrastRatio, parseConcreteColor} from './statusColor';
+
+const rgb = (hex: string) => parseConcreteColor(hex)!;
+
+describe('filledStatePaint', () => {
+  it("holds Core's own paints in filledStatePaint.stylex.ts", () => {
+    const source = fs.readFileSync(
+      path.join(__dirname, 'filledStatePaint.stylex.ts'),
+      'utf8',
+    );
+    const written = Object.fromEntries(
+      [...source.matchAll(/'(--_button-[\w-]+)':\s*'([^']+)'/g)].map(m => [
+        m[1],
+        m[2],
+      ]),
+    );
+    expect(written).toEqual(Object.fromEntries(coreFilledStatePaints()));
+  });
+
+  it('tints away from the label where that shows, keeping 4.5:1', () => {
+    // A mid blue under white text darkens.
+    const fill = rgb('#0064e0');
+    const label = rgb('#ffffff');
+    const paint = statePaintFor(fill, label, 'hover')!;
+    expect(paint).toMatchObject({r: 0, g: 0, b: 0});
+    const over = composite(paint, fill);
+    expect(colorStep(over, fill)).toBeGreaterThan(VISIBLE_STEP);
+    expect(contrastRatio(label, over)).toBeGreaterThan(
+      contrastRatio(label, fill),
+    );
+  });
+
+  it('tints toward the label on a fill already at the far end', () => {
+    // A near-black fill under white text cannot darken visibly: it lightens.
+    const fill = rgb('#111111');
+    const label = rgb('#ffffff');
+    for (const state of ['hover', 'pressed'] as const) {
+      const paint = statePaintFor(fill, label, state)!;
+      expect(paint).toMatchObject({r: 255, g: 255, b: 255});
+      const over = composite(paint, fill);
+      expect(colorStep(over, fill)).toBeGreaterThan(VISIBLE_STEP);
+      expect(contrastRatio(label, over)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("measures a theme's own button rule fill and label", () => {
+    const tokens = {
+      '--color-accent': '#111111',
+      '--color-on-accent': '#ffffff',
+    };
+    const plain = Object.fromEntries(deriveFilledStatePaints(tokens));
+    const ruled = Object.fromEntries(
+      deriveFilledStatePaints(
+        tokens,
+        {},
+        {
+          'variant:primary': {backgroundColor: '#0064e0'},
+        },
+      ),
+    );
+    expect(ruled['--_button-primary-hover']).not.toBe(
+      plain['--_button-primary-hover'],
+    );
+  });
+
+  it('writes nothing for a theme that sets no colour it reads', () => {
+    expect(deriveFilledStatePaints({'--radius-element': '4px'})).toEqual([]);
+  });
+});

@@ -10280,6 +10280,12 @@ export async function resolvedTokens(ctx, slug) {
         if (k.startsWith('--') && typeof v === 'string')
           (parts[target] ??= {})[k] = v;
   Object.defineProperty(out, 'parts', {value: parts, enumerable: false});
+  // The part styles the built theme gives (a border, a shadow), as it
+  // writes them: what is drawn, whatever setting or rule made it.
+  Object.defineProperty(out, 'components', {
+    value: t?.components ?? {},
+    enumerable: false,
+  });
   return out;
 }
 
@@ -11810,6 +11816,7 @@ export async function contrastProblems(ctx, data, res) {
     ),
     ...borderContrastProblems(ctx, data, res, base),
     ...trackContrastProblems(ctx, data, res, base),
+    ...scopedFillPairProblems(ctx, data, res),
     ...floatingEdgeProblems(ctx, data, res, base),
     ...scoped.problems,
     ...buttonStyleProblems(ctx, data, res),
@@ -12045,6 +12052,104 @@ function nearestReading(from, grounds, need) {
     if (grounds.every(g => ratio(c, g) >= need)) return hex(c);
   }
   return to;
+}
+
+/**
+ * A fill color and the text drawn on it, set inside a part (a white accent
+ * on the top bar): whatever that part holds filled with the color (a
+ * primary button, a badge) draws the on-color on it there. The pair is
+ * measured as that part's scope resolves it, in each mode it is set for:
+ * the theme's setting on the part, else the theme's color. Below 4.5:1 is
+ * a problem, fixed with the nearest on-color that reads, set on the same
+ * part.
+ * @param {Ctx} ctx
+ * @param {ThemeData} data
+ * @param {{light: Record<string, string>, dark: Record<string, string>}} res
+ * @returns {ThemeProblem[]}
+ */
+function scopedFillPairProblems(ctx, data, res) {
+  const defaults = ctx.project.core.tokenDefaults ?? {};
+  /** The fill a token pairs with its on-color: --color-accent and --color-on-accent. @param {string} tok */
+  const pairOf = tok => {
+    const on = /^--color-on-([\w-]+)$/.exec(tok);
+    if (on && Object.hasOwn(defaults, `--color-${on[1]}`))
+      return {fill: `--color-${on[1]}`, on: tok};
+    const fill = /^--color-([\w-]+)$/.exec(tok);
+    if (fill && Object.hasOwn(defaults, `--color-on-${fill[1]}`))
+      return {fill: tok, on: `--color-on-${fill[1]}`};
+    return null;
+  };
+  const modes = modesOf(data);
+  const modeFlag = (/** @type {string} */ m) =>
+    modes.length > 1 ? ` --mode ${m}` : '';
+  /** A value as one color in a mode. @param {unknown} v @param {'light' | 'dark'} m */
+  const inMode = (v, m) => {
+    let x = String(v ?? '').trim();
+    for (let i = 0; i < 4; i++) {
+      const lightDark = /^light-dark\((.*)\)$/is.exec(x);
+      if (lightDark) {
+        const halves = splitTop(lightDark[1], ',');
+        if (halves.length === 2) x = halves[m === 'light' ? 0 : 1].trim();
+      }
+      const ref = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/.exec(x);
+      if (!ref) break;
+      x = String(res[m][ref[1]] ?? '');
+    }
+    return x;
+  };
+  /** @type {ThemeProblem[]} */
+  const out = [];
+  /** @type {Set<string>} */
+  const done = new Set();
+  for (const x of data.settings) {
+    if (x.source !== 'token' || !x.on || x.state || x.when) continue;
+    const pair = pairOf(x.thing);
+    if (!pair) continue;
+    for (const m0 of modes) {
+      const m = /** @type {'light' | 'dark'} */ (m0);
+      if (x.mode && x.mode !== m) continue;
+      const key = `scoped-fill|${x.on}|${pair.fill}|${m}`;
+      if (done.has(key)) continue;
+      done.add(key);
+      /** The token as the part's scope draws it. @param {string} tok */
+      const inScope = tok => {
+        const set = [...data.settings]
+          .reverse()
+          .find(
+            y =>
+              y.source === 'token' &&
+              y.thing === tok &&
+              y.on === x.on &&
+              !y.state &&
+              !y.when &&
+              (!y.mode || y.mode === m),
+          );
+        return inMode(set ? set.value : `var(${tok})`, m);
+      };
+      const fillValue = inScope(pair.fill);
+      const onValue = inScope(pair.on);
+      const page =
+        parseColor(inMode('var(--color-background-body)', m)) ??
+        (m === 'dark' ? [0, 0, 0] : [255, 255, 255]);
+      const fillRgb = parseColor(fillValue);
+      const onRgb = parseColor(onValue);
+      if (!fillRgb || !onRgb) continue;
+      const fill = compositeOver(
+        fillRgb,
+        alphaOf(fillValue),
+        /** @type {[number, number, number]} */ (page),
+      );
+      const text = compositeOver(onRgb, alphaOf(onValue), fill);
+      const r = ratio(text, fill);
+      if (r >= 4.5) continue;
+      out.push({
+        key,
+        text: `inside ${x.on}, ${pair.on} (${hex(text)}) on ${pair.fill} (${hex(fill)}) is ${ratioWords(r)}:1 in ${m}: what it holds filled with ${pair.fill} (a primary button, a badge) draws its text at that; text needs 4.5:1`,
+        fix: `${P} set ${data.name} ${pair.on} '${nearestReading(text, [fill], 4.5)}' --on ${x.on}${modeFlag(m)}`,
+      });
+    }
+  }
+  return out;
 }
 
 /**
@@ -12613,6 +12718,17 @@ function floatingEdgeProblems(ctx, data, res, base) {
     return k == null ? null : String(at[k]);
   };
   const surfaces = last('', /^surfaces$/)?.value ?? null;
+  // The panels that float over the page: the known ones, and every part
+  // the part data draws with the popover's fill (an open list, a context
+  // menu).
+  const popoverFilled = new Set(
+    Object.keys(map).filter(t =>
+      Object.values(map[t]?.at?.['background-color'] ?? {}).some(v =>
+        /var\(\s*--color-background-popover\s*\)/.test(String(v)),
+      ),
+    ),
+  );
+  const floating = [...new Set([...FLOATING_PANELS, ...popoverFilled])];
   // A part the theme fills that sits on the page (an info banner made
   // beige on a cream page) gets the same look, as a note: it may sit on
   // the page by design, but a fill that barely differs from the page
@@ -12630,14 +12746,29 @@ function floatingEdgeProblems(ctx, data, res, base) {
         )
         .flatMap(x => partsOf(ctx, x)),
     ),
-  ].filter(t => !FLOATING_PANELS.includes(t));
+  ].filter(t => !floating.includes(t));
   /** @type {ThemeProblem[]} */
   const out = [];
-  for (const t of [...FLOATING_PANELS, ...filled]) {
-    const floats = FLOATING_PANELS.includes(t);
+  for (const t of [...floating, ...filled]) {
+    const floats = floating.includes(t);
     if (!ctx.project.target.has(t) || !map[t]) continue;
-    // Its edge as the theme draws it: a border or a shadow of its own, the
-    // surfaces dial's, else Core's (and the base theme's) at rest.
+    // Its edge as the theme draws it: the border the built theme writes on
+    // it at rest (from any setting or rule), a border or a shadow of its
+    // own, the surfaces dial's, else Core's (and the base theme's) at rest.
+    const built = /** @type {any} */ (res).components?.[t]?.base ?? {};
+    const builtBorder = [
+      built.border,
+      built.borderWidth != null || built.borderStyle != null
+        ? `${built.borderWidth ?? '1px'} ${built.borderStyle ?? 'solid'}`
+        : null,
+    ].find(v => v != null);
+    if (
+      builtBorder != null &&
+      !/(^|\s)(none|hidden)(\s|$)|^0(px)?(\s|$)/.test(
+        String(builtBorder).trim(),
+      )
+    )
+      continue;
     const borderSet = last(t, /^border(-style|-width)?$/);
     const border = borderSet
       ? !/(^|\s)(none|hidden)(\s|$)|^0(px)?(\s|$)/.test(String(borderSet.value))
@@ -12689,7 +12820,34 @@ function floatingEdgeProblems(ctx, data, res, base) {
       const fill = parseColor(read(fillValue, t, mode));
       const page = parseColor(String(res[mode]['--color-background-body']));
       if (!fill || !page || alphaOf(read(fillValue, t, mode)) < 1) continue;
-      const r = ratio(fill, page);
+      // (A panel drawn with the popover's fill, an open list or a menu,
+      // opens over the page or over what sits on it, a surface or a card:
+      // it needs an edge against each. The others, a dialog over its
+      // scrim, are measured on the page.)
+      const opensOver = popoverFilled.has(t);
+      const under = opensOver
+        ? [
+            ['the page', page],
+            [
+              'a surface',
+              parseColor(read('var(--color-background-surface)', t, mode)),
+            ],
+            [
+              'a card',
+              parseColor(read('var(--color-background-card)', t, mode)),
+            ],
+          ].filter(([, c]) => c)
+        : [['the page', page]];
+      const [where, ground] =
+        /** @type {[string, [number, number, number]]} */ (
+          under.reduce((a, b) =>
+            ratio(fill, /** @type {any} */ (b[1])) <
+            ratio(fill, /** @type {any} */ (a[1]))
+              ? b
+              : a,
+          )
+        );
+      const r = ratio(fill, ground);
       if (r >= FLOATING_SHOWS) continue;
       // A part filled exactly as the page (the app frame painted the page
       // color) is meant to be the page: nothing to see by.
@@ -12698,7 +12856,7 @@ function floatingEdgeProblems(ctx, data, res, base) {
         floats
           ? {
               key: `floating|${t}|${mode}`,
-              text: `the ${t} (${hex(fill)}) is ${ratioWords(r)}:1 on the page (${hex(page)}) in ${mode}, with no border or shadow: a panel floating over the page has no edge to be seen by`,
+              text: `the ${t} (${hex(fill)}) is ${ratioWords(r)}:1 on ${where} (${hex(ground)}) in ${mode}, with no border or shadow: a panel floating over it has no edge to be seen by`,
               fix: `${P} set ${data.name} border '1px solid var(--color-border)' --on ${t}`,
             }
           : {
@@ -15383,15 +15541,32 @@ function partTokenValues(css) {
 }
 
 /**
+ * The parts Core draws in its own scheme whatever the theme's mode (a
+ * toast, a lightbox, a scrim), with every part they hold: where a one-mode
+ * theme's other mode is seen.
+ * @param {Ctx} ctx
+ * @returns {Set<string>}
+ */
+function otherModeParts(ctx) {
+  const map = /** @type {Record<string, any>} */ (ctx.C.MAP);
+  const out = new Set(Object.keys(map).filter(t => map[t]?.media));
+  for (const t of out) for (const held of map[t]?.contains ?? []) out.add(held);
+  return out;
+}
+
+/**
  * Each part token whose built value changed between two stylesheets, as a
  * changedTokens line: the property, the rule it is set on, and each mode
  * whose half moved (the theme's own mode first).
  * @param {string | null} before
  * @param {string | null} after
  * @param {Array<'light' | 'dark'>} modes the modes the theme has
+ * @param {Set<string>} [otherDrawn] the parts Core draws in a mode the
+ *   theme does not have (a toast, a lightbox, and what they hold): a rule
+ *   on another part changes nothing seen in that mode, so it is left out
  * @returns {string[]}
  */
-function partTokenChanges(before, after, modes) {
+function partTokenChanges(before, after, modes, otherDrawn = new Set()) {
   if (!before || !after) return [];
   const was = partTokenValues(before);
   const now = partTokenValues(after);
@@ -15421,10 +15596,13 @@ function partTokenChanges(before, after, modes) {
     );
     const one =
       sides.length === 2 && ha.light === ha.dark && hb.light === hb.dark;
-    for (const m of one ? [order[0]] : sides)
+    const part = /\.astryx-([a-z][\w-]*)/.exec(selector)?.[1] ?? '';
+    for (const m of one ? [order[0]] : sides) {
+      if (!one && !modes.includes(m) && !otherDrawn.has(part)) continue;
       out.push(
         `${prop} on ${where}${one ? '' : ` (${m})`}: ${ha[m] ?? 'unset'} -> ${hb[m] ?? 'unset'}`,
       );
+    }
   }
   return out;
 }
@@ -15799,6 +15977,23 @@ export async function commitTheme(
       const order = modes.includes('light')
         ? ['light', 'dark']
         : ['dark', 'light'];
+      // A one-mode theme draws the other mode only where Core draws it
+      // (a toast, a lightbox): a change there is seen only in what those
+      // parts and their insides read, or in a token set for that mode.
+      /** @type {Set<string> | null} */
+      let otherSeen = null;
+      const seenInOther = (
+        /** @type {string} */ k,
+        /** @type {string} */ m,
+      ) => {
+        otherSeen ??= new Set(
+          [...otherModeParts(ctx)].flatMap(t => [...ctx.C.allReads(t)]),
+        );
+        return (
+          otherSeen.has(k) ||
+          data.settings.some(s => s.thing === k && s.mode === m)
+        );
+      };
       for (const m of order) {
         const own = modes.includes(m);
         for (const k of Object.keys(res[m])) {
@@ -15806,6 +16001,7 @@ export async function commitTheme(
           if (same(resBefore[m][k], res[m][k])) continue;
           const modal = MODAL.has(ctx.C.typeOf(k));
           if (!modal && m === 'dark') continue;
+          if (modal && !own && !seenInOther(k, m)) continue;
           // A one-mode theme writes its mode on both sides: the other side
           // that moved with it says nothing new. A setting for the other
           // mode applies where Core draws that mode, so its change is named.
@@ -15826,7 +16022,9 @@ export async function commitTheme(
     // on a selected row, a dropzone) moves with the dials too: each one
     // whose built value changed is listed, by its rule, in each mode.
     if (resBefore)
-      changedParts.push(...partTokenChanges(cssBefore, cssNow(), modes));
+      changedParts.push(
+        ...partTokenChanges(cssBefore, cssNow(), modes, otherModeParts(ctx)),
+      );
     const found = await contrastProblems(ctx, data, res);
     problemList = found.filter(x => !isCheckNote(x));
     problems = problemList.map(x => x.text);

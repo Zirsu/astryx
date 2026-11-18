@@ -432,27 +432,6 @@ const HUES = wordTable(
   }),
 );
 
-/** Containers that have a header, footer or title bar of their own. */
-const OWNER_PARTS = 'dialog|modal|card|drawer|sheet|popover|panel';
-
-/**
- * A container named, then "its header" (or footer, title bar) in the same
- * sentence: group 1 is everything up to "its", group 2 the container, group
- * 3 its element.
- */
-const OWN_PART_WORD = new RegExp(
-  String.raw`(\b(${OWNER_PARTS})s?\b[^;.]*?)\bits (header|footer|title ?bar)\b`,
-  'g',
-);
-
-/**
- * A container's element named ("dialog header"), then "the header" again in
- * the same sentence: the same element.
- */
-const OWN_PART_AGAIN = new RegExp(
-  String.raw`(\b(${OWNER_PARTS}) (header|footer|title ?bar)\b[^;.]*?)\bthe \3\b`,
-  'g',
-);
 /**
  * The palette names among the hues (terracotta, sage, slate…): read when
  * said whole, never a word a typo is corrected to ("state" is no slate).
@@ -2110,7 +2089,7 @@ const singular = w =>
       ? w.slice(0, -1)
       : w;
 
-/** @type {WeakMap<object, {parts: Array<[RegExp, PartRef]>, vocab: string[]}>} */
+/** @type {WeakMap<object, {parts: Array<[RegExp, PartRef]>, vocab: string[], ownWord: RegExp, ownAgain: RegExp, bodyIs: RegExp}>} */
 const lexicons = new WeakMap();
 
 /**
@@ -2356,9 +2335,25 @@ export function partLexicon(ctx) {
   const pieceEntries = phrases
     .filter(([, p]) => !p.missing && keys.has(p.on))
     .flatMap(([re, p]) => piecesOf(re.source, p.on, p.on.replace(/-/g, ' ')));
+  // A part named, then "its header" (or footer, title bar) in that
+  // sentence is the part's; "the header" again is the same one; and a
+  // part's body with no part of its own ("the dialog body") is the part.
+  const owners = [...keys].filter(k => !k.includes('-'));
   const lex = {
     parts: [...subParts, ...pieceEntries, ...phrases],
     vocab,
+    ownWord: new RegExp(
+      `(\\b(${owners.join('|')})s?\\b[^;.]*?)\\bits (header|footer|title ?bar)\\b`,
+      'g',
+    ),
+    ownAgain: new RegExp(
+      `(\\b(${owners.join('|')}) (header|footer|title ?bar)\\b[^;.]*?)\\bthe \\3\\b`,
+      'g',
+    ),
+    bodyIs: new RegExp(
+      `\\b(${owners.filter(k => !keys.has(`${k}-body`)).join('|')})(?:'s)? body\\b`,
+      'g',
+    ),
   };
   lexicons.set(project, lex);
   return lex;
@@ -5786,17 +5781,9 @@ export function draftAnswer(ctx, env, question) {
         return kind && kind === bKind ? 'use ' : m;
       },
     )
-    // "a dialog with no padding around its header": "its" is the part just
-    // named, so the header is the dialog's, never the app's top bar; "the
-    // header" said again in that sentence is the same one.
-    .replace(OWN_PART_WORD, (m, head, owner, part) => `${head}${owner} ${part}`)
-    .replace(
-      OWN_PART_AGAIN,
-      (m, head, owner, part) => `${head}the ${owner} ${part}`,
-    )
-    // "the dialog body", "the card's body": a container's body is its own
-    // inner area, the container, never the page's body.
-    .replace(/\b(dialog|modal|card|drawer|sheet|popover)(?:'s)? body\b/g, '$1')
+    .replace(lex.ownWord, (m, head, owner, part) => `${head}${owner} ${part}`)
+    .replace(lex.ownAgain, (m, head, o, part) => `${head}the ${o} ${part}`)
+    .replace(lex.bodyIs, '$1')
     // "at the top edge of the dialog" says where the part sits, never an
     // edge to draw or another part to change.
     .replace(

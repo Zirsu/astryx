@@ -97,7 +97,14 @@ import {
 } from './_check.mjs';
 import {coreKeyframes} from './_parts.mjs';
 import {FONTSOURCE_FAMILIES} from '../../foundation/fonts/fontsource-families.generated.mjs';
-import {NUMBER_WORDS, commaNumbers, modeNear, pluralOf} from './_normal.mjs';
+import {
+  NUMBER_WORDS,
+  colorsSaidForPages,
+  commaNumbers,
+  modeNear,
+  pluralOf,
+  tintedSurfacesWords,
+} from './_normal.mjs';
 import {levenshteinDistance} from '../../foundation/text/levenshtein.mjs';
 import {cssProperties, keywordsOf, matchValue, splitTop} from './_css.mjs';
 
@@ -454,6 +461,8 @@ const HUES = wordTable(
     forest: '#166534',
     ruby: '#be123c',
     plum: '#7e22ce',
+    blush: '#f4c2c2',
+    raspberry: '#c2185b',
     lavender: '#c4b5fd',
     peach: '#fdba74',
     ivory: '#fffff0',
@@ -473,6 +482,8 @@ const HUES = wordTable(
     safetyorange: '#ff6700',
   }),
 );
+/** Whether a word names a hue. @param {string} w */
+const isHue = w => Object.hasOwn(HUES, w);
 /**
  * The palette names among the hues (terracotta, sage, slate…): read when
  * said whole, never a word a typo is corrected to ("state" is no slate).
@@ -2591,8 +2602,17 @@ const PROHIBITION = new RegExp(
 const removalSaid = t => {
   const verb = String.raw`(?:hid(?:e|es|den|ing)|remov(?:e|es|ed|ing))\b`;
   if (!new RegExp(String.raw`\b${verb}`).test(t)) return null;
-  if (new RegExp(String.raw`\bun-?hid(?:e|den|ing)\b|\b(?:stop|quit|no longer)\s+${verb}`).test(t)) return 'show';
-  return new RegExp(String.raw`(?:\b(?:not|never|avoid(?:ing)?|don'?t want|do not want)|n't)(?:\s+\S+){0,6}?\s+${verb}`).test(t) ? 'keep' : 'remove';
+  if (
+    new RegExp(
+      String.raw`\bun-?hid(?:e|den|ing)\b|\b(?:stop|quit|no longer)\s+${verb}`,
+    ).test(t)
+  )
+    return 'show';
+  return new RegExp(
+    String.raw`(?:\b(?:not|never|avoid(?:ing)?|don'?t want|do not want)|n't)(?:\s+\S+){0,6}?\s+${verb}`,
+  ).test(t)
+    ? 'keep'
+    : 'remove';
 };
 /** Words that ask for a setting's earlier value: a reset, never a look. */
 const GOING_BACK =
@@ -5095,7 +5115,10 @@ export function draftAnswer(ctx, env, question) {
     .replace(
       /\b(bigger|larger|smaller|bolder|lighter|darker|rounder|wider|taller|softer|brighter)\s*,\s*(?:and\s+)?(bigger|larger|smaller|bolder|lighter|darker|rounder|wider|taller|softer|brighter)\s+(?=[a-z])/gi,
       '$1 $2 ',
-    )
+    );
+  // (A color said for a mode or for everything is the page.)
+  question = colorsSaidForPages(question, isHue);
+  question = question
     // ("dark purple theme", "moody dark purple": dark said of a whole look
     // with a hue is the dark mode and that hue as the accent; "dark purple
     // buttons" stays a shade.)
@@ -5368,7 +5391,9 @@ export function draftAnswer(ctx, env, question) {
     // tints are the neutral color.
     .replace(/\b([a-z]+)[- ]tinted\s+(?:gr[ae]ys|neutrals?)\b/gi, (m, color) =>
       colorsIn(String(color).toLowerCase()).length ? `neutral ${color}` : m,
-    )
+    );
+  question = tintedSurfacesWords(question);
+  question = question
     // ("mint green for positive numbers", "red for destructive actions"):
     // a color for a thing a status role names, in the words its own dial
     // gives for it (success: done, valid, positive; danger: errors,
@@ -7862,14 +7887,24 @@ export function draftAnswer(ctx, env, question) {
     if (!p || !m) continue;
     const values = numberedLookValues(
       m[2],
-      partComponentDocs(ctx, p.on).flatMap(d => literals(d.doc.props?.[m[1]]?.type)),
+      partComponentDocs(ctx, p.on).flatMap(d =>
+        literals(d.doc.props?.[m[1]]?.type),
+      ),
       /** @type {string[]} */ (C.MAP[p.on]?.attrs?.[m[1]] ?? []),
     );
     if (values.length < 2) continue;
-    c.parts = c.parts.flatMap(x => (x === p ? values.map(v => ({...x, when: `${m[1]}:${v}`})) : [x]));
-    const said = new RegExp(`\\b${m[2]}[\\s-]+[a-z]+s\\b`).exec(c.text.toLowerCase())?.[0];
+    c.parts = c.parts.flatMap(x =>
+      x === p ? values.map(v => ({...x, when: `${m[1]}:${v}`})) : [x],
+    );
+    const said = new RegExp(`\\b${m[2]}[\\s-]+[a-z]+s\\b`).exec(
+      c.text.toLowerCase(),
+    )?.[0];
     const whens = values.map(v => `${m[1]}:${v}`);
-    pluralSaid.push({text: `${said ?? `${m[2]} ${p.on}s`}: ${values.join(', ')}`, on: p.on, whens});
+    pluralSaid.push({
+      text: `${said ?? `${m[2]} ${p.on}s`}: ${values.join(', ')}`,
+      on: p.on,
+      whens,
+    });
   }
   /** The aspects each clause names in its own words. @type {WeakMap<Clause, string[]>} */
   const ownAspects = new WeakMap();
@@ -12083,14 +12118,33 @@ export function draftAnswer(ctx, env, question) {
    * A page color said as a word ("make it gray") that is neither clearly
    * light nor clearly dark, on a theme that draws both modes: each mode's
    * page takes the word's color at that page's own lightness, so neither
-   * mode gets a mid-tone page under its text. Null when the color was
-   * typed, a mode or both modes were said, or the theme draws one mode.
+   * mode gets a mid-tone page under its text; said for one mode, that
+   * mode's page only. Null when the color was typed, both modes were
+   * said, or the theme draws one mode.
    * @param {Clause} c
    * @param {string} color
-   * @returns {{light: string, dark: string} | null}
+   * @returns {{light?: string, dark?: string} | null}
    */
   const pageTones = (c, color) => {
-    if (!modal || c.mode || pageModeOf(c, color)) return null;
+    if (!modal) return null;
+    // (A color word said for one mode that is not already of that mode's
+    // lightness, a mid tone: that mode's page, at its own lightness there.)
+    if (c.mode) {
+      const rgb = parseColor(String(color));
+      // (As readable as that mode's page already: kept as said.)
+      if (
+        !rgb ||
+        question.toLowerCase().includes(String(color).toLowerCase()) ||
+        ratio(rgb, c.mode === 'light' ? [0, 0, 0] : [255, 255, 255]) >= 12
+      )
+        return null;
+      const one = toneLike(
+        color,
+        String(current('--color-background-body', c.mode) ?? ''),
+      );
+      return one ? {[c.mode]: one} : null;
+    }
+    if (pageModeOf(c, color)) return null;
     if (
       /\b(?:(?:in\s+)?(?:both|all)\s+modes|every\s+mode|everywhere|light\s+and\s+dark|dark\s+and\s+light)\b/i.test(
         `${c.text} ${question}`,
@@ -12110,6 +12164,28 @@ export function draftAnswer(ctx, env, question) {
     const light = tone('light');
     const dark = tone('dark');
     return light && dark ? {light, dark} : null;
+  };
+  /**
+   * The page answer for a color word at its pages' own lightness
+   * (pageTones), or null.
+   * @param {Clause} c
+   * @param {string} color
+   */
+  const pageTonesAnswer = (c, color) => {
+    const tones = pageTones(c, color);
+    if (!tones) return null;
+    const modes = /** @type {const} */ (['light', 'dark']).filter(
+      m => tones[m],
+    );
+    return {
+      text: `the page background: --color-background-body, ${color}'s color at ${c.mode ? `the ${c.mode} page's own lightness (${tones[c.mode]})` : `each mode's own page lightness (${tones.light} in light mode, ${tones.dark} in dark mode), so both pages keep their text readable`}`,
+      options: [
+        modes.map(m =>
+          set('--color-background-body', String(tones[m]), {mode: m}),
+        ),
+      ],
+      sequence: modes.length > 1,
+    };
   };
   /** How a page color's mode reads. @param {Clause} c @param {'light' | 'dark' | null} m */
   const pageModeSaid = (c, m) => {
@@ -18467,7 +18543,9 @@ export function draftAnswer(ctx, env, question) {
     const shown = removal === 'show';
     if (
       c.parts.length &&
-      ((removal && removal !== 'remove') || /\b(?:hide|hidden)\b/.test(c.text) || (c.neg && !c.aspects.length))
+      ((removal && removal !== 'remove') ||
+        /\b(?:hide|hidden)\b/.test(c.text) ||
+        (c.neg && !c.aspects.length))
     ) {
       const names = c.parts.map(p => one(p.on));
       // (An owner and its piece said apart, "alerts without icons": the
@@ -18496,12 +18574,24 @@ export function draftAnswer(ctx, env, question) {
       if (pieces.length === 1 && C.MAP[pieces[0]] && shown) {
         const own = pieces[0];
         seenPart(own);
-        const hidden = env.data.settings.some(st => st.thing === 'display' && st.on === own);
+        const hidden = env.data.settings.some(
+          st => st.thing === 'display' && st.on === own,
+        );
         push({
           text: hidden
             ? `${own} shown again: the theme's display none on it is taken back`
             : `${own} is shown already (the theme does not hide it), so nothing changes`,
-          options: hidden ? [[/** @type {Step} */ ({verb: 'undo', thing: 'display', on: own})]] : [],
+          options: hidden
+            ? [
+                [
+                  /** @type {Step} */ ({
+                    verb: 'undo',
+                    thing: 'display',
+                    on: own,
+                  }),
+                ],
+              ]
+            : [],
         });
         continue;
       }
@@ -18877,7 +18967,10 @@ export function draftAnswer(ctx, env, question) {
     if (from.length !== 1 || !to || from[0] === to) return null;
     // (The look is copied whole, at rest and in both modes: a state or a
     // mode said with it is named, never written as the resting look.)
-    const scope = [c.state && `when ${c.state}`, c.mode && `in ${c.mode} mode`].filter(Boolean);
+    const scope = [
+      c.state && `when ${c.state}`,
+      c.mode && `in ${c.mode} mode`,
+    ].filter(Boolean);
     if (scope.length)
       return {
         text: `${from[0]} ${on[0]} takes the ${to} ${on[0]}'s look only whole, at rest and in both modes, so nothing is written for "${scope.join(' ')}": ask for the ${to} look alone, then for what changes ${scope.join(' ')}`,
@@ -20781,18 +20874,8 @@ export function draftAnswer(ctx, env, question) {
         };
       // (A color word in neither mode's lightness, with no text said with
       // it: each mode's page takes it at its own.)
-      const tones = pageTones(c, String(color));
-      if (tones)
-        return {
-          text: `the page background: --color-background-body, ${color}'s color at each mode's own page lightness (${tones.light} in light mode, ${tones.dark} in dark mode), so both pages keep their text readable`,
-          options: [
-            [
-              set('--color-background-body', tones.light, {mode: 'light'}),
-              set('--color-background-body', tones.dark, {mode: 'dark'}),
-            ],
-          ],
-          sequence: true,
-        };
+      const tones = pageTonesAnswer(c, String(color));
+      if (tones) return tones;
       return {
         text: `the page background: --color-background-body${pageModeSaid(c, pageMode)}`,
         options: [[set('--color-background-body', color, pm)]],
@@ -26256,20 +26339,8 @@ export function draftAnswer(ctx, env, question) {
           const color = colorFor(c, 'fill');
           if (color) {
             const pageMode = pageModeOf(c, color);
-            const tones = pageTones(c, color);
-            if (tones)
-              return {
-                text: `the page background: --color-background-body, ${color}'s color at each mode's own page lightness (${tones.light} in light mode, ${tones.dark} in dark mode), so both pages keep their text readable`,
-                options: [
-                  [
-                    set('--color-background-body', tones.light, {
-                      mode: 'light',
-                    }),
-                    set('--color-background-body', tones.dark, {mode: 'dark'}),
-                  ],
-                ],
-                sequence: true,
-              };
+            const tones = pageTonesAnswer(c, color);
+            if (tones) return tones;
             return {
               text: `the page background: --color-background-body${pageModeSaid(c, pageMode)}`,
               options: [
@@ -26875,19 +26946,28 @@ export function draftAnswer(ctx, env, question) {
     // (A going-back word said alone: "use the default theme" names a
     // theme; "make it look like before" asks undo. Beside other asks, or
     // "by default", it is theirs.)
-    const back = clauses.length === 1 && !/\bby default\b/.test(t) && !c.colors.length;
+    const back =
+      clauses.length === 1 && !/\bby default\b/.test(t) && !c.colors.length;
     // (Only words that name the earlier look go back, "like before", "clear
     // everything", "the default theme"; a describing word, "make it clear",
     // "more original", never does.)
     const earlier =
       /\b(?:before|back|reset|revert|restore|previous|earlier|start over|what it was|the way (?:it|they) (?:was|were)|clear (?:everything|all|it all))\b/;
-    if (back && /\bthe (?:default|base|original|standard|plain|previous|old) theme\b/.test(t))
+    if (
+      back &&
+      /\bthe (?:default|base|original|standard|plain|previous|old) theme\b/.test(
+        t,
+      )
+    )
       return {
         text: `the app picks its theme: astryx theme use ${env.data.like ?? '<base>'} makes ${env.data.like ?? 'the base theme'} its default; to keep ${env.slug} and take back its settings instead: how "back to the base theme"`,
         options: [],
         lookup: `astryx theme use ${env.data.like ?? '<base>'}`,
       };
-    if ((/\b(undo|revert|go back|take back)\b/.test(t) && !c.colors.length) || (back && earlier.test(t)))
+    if (
+      (/\b(undo|revert|go back|take back)\b/.test(t) && !c.colors.length) ||
+      (back && earlier.test(t))
+    )
       return env.undoSteps
         ? {
             text: `undo ${env.slug} steps back one change (${env.undoSteps} can be undone); undo ${env.slug} <thing> removes one setting`,
@@ -27987,10 +28067,16 @@ export function draftAnswer(ctx, env, question) {
   }
 
   // ("heavy display headings", "make them blue" after it: one answer.)
-  oneAnswerPerFamily(drafts, d => draftClause.get(d), clauses, pluralSaid, w => {
-    const token = `--text-${w.split(':')[1]}-size`;
-    return lengthPx(String(resolvedValue(token) || current(token) || ''));
-  });
+  oneAnswerPerFamily(
+    drafts,
+    d => draftClause.get(d),
+    clauses,
+    pluralSaid,
+    w => {
+      const token = `--text-${w.split(':')[1]}-size`;
+      return lengthPx(String(resolvedValue(token) || current(token) || ''));
+    },
+  );
   /** @type {Draft[]} */
   const result = [];
   // Several changes in one question: one answer that runs them all first,
@@ -30360,7 +30446,13 @@ export function draftAnswer(ctx, env, question) {
   for (const n of placeNotes)
     if (!keptInPlace.has(n.c)) result.push({text: n.text, options: []});
   for (const f of pluralSaid)
-    if (result.some(d => d.options.flat().some(st => st.on === f.on && f.whens.includes(st.when ?? ''))))
+    if (
+      result.some(d =>
+        d.options
+          .flat()
+          .some(st => st.on === f.on && f.whens.includes(st.when ?? '')),
+      )
+    )
       result.push({text: f.text, options: []});
   // (The other reading of states said together, said last.)
   result.push(...otherReadings);
@@ -31062,7 +31154,11 @@ export function draftAnswer(ctx, env, question) {
     // never guessed.)
     const lookWrites = result.some(r => r.options.some(o => o.length));
     // ("look like before" is the earlier look, a reset, never a name.)
-    notTaken.splice(0, notTaken.length, ...notTaken.filter(w => !GOING_BACK.test(`like ${w}`)));
+    notTaken.splice(
+      0,
+      notTaken.length,
+      ...notTaken.filter(w => !GOING_BACK.test(`like ${w}`)),
+    );
     // (By position, never a list of brands: a word said as a look's name,
     // "<word> theme", "<word>-like", "like <word>", that the editor's own
     // words do not hold (a dial's help, a feel, a describing word) names
@@ -31082,7 +31178,9 @@ export function draftAnswer(ctx, env, question) {
         // name.)
         dialWords.has(word) ||
         DESCRIBING.test(word) ||
-        /(?:ful|ish|ive|al|ic|ous|less|est|ern|ed|ing|er|ly|ible|able|ent|ant)$/.test(word)
+        /(?:ful|ish|ive|al|ic|ous|less|est|ern|ed|ing|er|ly|ible|able|ent|ant)$/.test(
+          word,
+        )
       )
         return false;
       return new RegExp(

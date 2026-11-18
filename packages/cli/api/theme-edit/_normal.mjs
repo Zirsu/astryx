@@ -1962,3 +1962,50 @@ export function typoNear(typed, word) {
     }) <= limit
   );
 }
+
+/**
+ * A color said for one mode, or for everything, as the page it means: "dark
+ * mode should be a deep dark plum" and "light mode is pale blush" are that
+ * mode's page ("page … in dark mode"), whose answer takes the color at the
+ * page's own lightness there; "dark mode goes near-black with a purple
+ * tint" is the tint's hue; "blush pink everything" is the page. Never a
+ * theme of one mode, or an accent. A phrase that names no hue is left as
+ * said.
+ * @param {string} question
+ * @param {(word: string) => boolean} isHue
+ * @returns {string}
+ */
+export function colorsSaidForPages(question, isHue) {
+  /** @param {string} words */
+  const hued = words =>
+    words
+      .toLowerCase()
+      .split(/[\s-]+/)
+      .some(w => isHue(w));
+  return question
+    .replace(
+      /\b(dark|light)[- ]mode\s+(?:is|goes|should\s+(?:be|go)|becomes|turns|gets)\s+(?:a\s+|an\s+)?((?:(?!with\b|and\b|but\b)[a-z-]+\s*?){1,4}?)(?:\s+with\s+(?:a\s+)?([a-z]+)\s+tint(?:ed)?)?(?=\s+(?:with|and|but)\b|\s*[,.;!]|\s*$)/gi,
+      (m, mode, phrase, tint) =>
+        hued(`${tint ?? ''} ${phrase}`)
+          ? `page ${tint ?? String(phrase).trim()} in ${mode} mode`
+          : m,
+    )
+    .replace(
+      /\b((?:(?:soft|pale|light|warm|deep|dusty)\s+)?[a-z]+(?:\s+[a-z]+)?)\s+everything\b/gi,
+      (m, color) => (hued(String(color)) ? `${color} page` : m),
+    );
+}
+
+/**
+ * "Brand-tinted surfaces", "grays that match the accent", "tinted
+ * surfaces": grounds and grays in the accent's hue are the neutral color
+ * taken from the accent (`neutral accent`).
+ * @param {string} question
+ * @returns {string}
+ */
+export function tintedSurfacesWords(question) {
+  return question.replace(
+    /\b(?:(?:brand|accent)[- ](?:tinted|colou?red)\s+|tinted\s+|colou?red\s+)(?:surfaces|gr[ae]ys|neutrals?|panels|backgrounds)\b|\b(?:surfaces|gr[ae]ys|neutrals?|panels)\s+(?:tinted|colou?red)\s+(?:with|in|by)\s+the\s+(?:brand|accent)(?:\s+colou?r)?\b|\bgr[ae]ys\s+(?:that\s+)?match(?:es|ing)?\s+the\s+(?:brand|accent)(?:\s+colou?r)?\b/gi,
+    'neutral accent',
+  );
+}

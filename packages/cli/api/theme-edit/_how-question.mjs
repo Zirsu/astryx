@@ -18,7 +18,7 @@ import {
   parseColor,
   ratio,
 } from './_color.mjs';
-import {OVERRIDES} from './_part-words.mjs';
+import {OVERRIDES, OWNER_WORDS} from './_part-words.mjs';
 import {
   DESIGN,
   DENSITY,
@@ -2197,6 +2197,19 @@ export function partLexicon(ctx) {
       ]);
     }
   }
+  // "menu header", "modal footer": a header said after an owner word that
+  // names no catalog part of that name is that owner part's, said missing.
+  for (const w of OWNER_WORDS.split('|')) {
+    const owner = keys.has(w)
+      ? null
+      : OVERRIDES.find(([re]) => re.test(w))?.[1].on;
+    if (owner)
+      for (const el of ['header', 'footer', 'title bar'])
+        subParts.push([
+          new RegExp(`\\b${w}s?[\\s-]${el.replace(' ', ' ?')}s?\\b`),
+          {on: owner, missing: `${w} ${el}`},
+        ]);
+  }
   // A part's own piece said after a name of the part ("the empty state
   // icon", "the popover arrow", "sheet titles", "the alert title", "the
   // select chevron"): the catalog part for it, else the part with the piece
@@ -2335,19 +2348,26 @@ export function partLexicon(ctx) {
   const pieceEntries = phrases
     .filter(([, p]) => !p.missing && keys.has(p.on))
     .flatMap(([re, p]) => piecesOf(re.source, p.on, p.on.replace(/-/g, ' ')));
-  // A part named, then "its header" (or footer, title bar) in that
-  // sentence is the part's; "the header" again is the same one; and a
-  // part's body with no part of its own ("the dialog body") is the part.
-  const owners = [...keys].filter(k => !k.includes('-'));
+  // A part named, then "its header" (or footer, title bar) before any
+  // clause break or other part is the part's; "the header" again in that
+  // sentence is the same one; a part's body with no part of its own ("the
+  // dialog body") is the part.
+  const owners = [
+    ...new Set([
+      ...[...keys].filter(k => !k.includes('-')),
+      ...OWNER_WORDS.split('|'),
+    ]),
+  ];
+  const o = owners.join('|');
   const lex = {
     parts: [...subParts, ...pieceEntries, ...phrases],
     vocab,
     ownWord: new RegExp(
-      `(\\b(${owners.join('|')})s?\\b[^;.]*?)\\bits (header|footer|title ?bar)\\b`,
+      `(\\b(${o})s?\\b(?:(?!\\b(?:and|but|then|${o})s?\\b)[^,;.])*?)\\bits (header|footer|title ?bar)\\b`,
       'g',
     ),
     ownAgain: new RegExp(
-      `(\\b(${owners.join('|')}) (header|footer|title ?bar)\\b[^;.]*?)\\bthe \\3\\b`,
+      `(\\b(${o}) (header|footer|title ?bar)\\b[^;.]*?)\\bthe \\3\\b`,
       'g',
     ),
     bodyIs: new RegExp(
@@ -5784,11 +5804,17 @@ export function draftAnswer(ctx, env, question) {
     .replace(lex.ownWord, (m, head, owner, part) => `${head}${owner} ${part}`)
     .replace(lex.ownAgain, (m, head, o, part) => `${head}the ${o} ${part}`)
     .replace(lex.bodyIs, '$1')
-    // "at the top edge of the dialog" says where the part sits, never an
-    // edge to draw or another part to change.
+    // "at the top edge of the dialog" says where the part sits, unless
+    // the sentence draws something there ("a red border along the top edge
+    // of the card").
     .replace(
-      /\s*\b(?:at|along|across) the (?:top|bottom|left|right) edge of (?:the |its )?[a-z][\w-]*/g,
-      '',
+      /\s*\b(?:at|along|across) the (?:top|bottom|left|right) edge of (?:the |its )?[a-z][\w-]*(?: (?:header|footer|title ?bar)\b)?/g,
+      (m, at, all) =>
+        /\b(?:borders?|lines?|rules?|strokes?|outlines?|shadows?|dividers?)\b/.test(
+          all.slice(all.lastIndexOf(';', at) + 1).split(/[;.](?:\s|$)/)[0],
+        )
+          ? m
+          : '',
     )
     // "bg #fff text #000": a new color after a color starts a new ask.
     .replace(
@@ -20192,13 +20218,11 @@ export function draftAnswer(ctx, env, question) {
               text: `${on} has no width of its own to scale (it takes the width its content and container give it); give a width, such as max-width 480px`,
               options: [],
             };
-          // "full width", "spans the whole width", "edge to edge": the part
-          // fills its container, never a cap.
+          // "full width", "spans the whole width": the part fills its
+          // container, never a cap.
           if (
             !c.lengths[0] &&
-            /\b(full[- ]width|(?:full|whole|entire) width|edge[- ]to[- ]edge)\b/.test(
-              c.text,
-            )
+            /\b(full[- ]width|(?:full|whole|entire) width)\b/.test(c.text)
           )
             return {
               text: `the width${where}: the full width of what holds it`,

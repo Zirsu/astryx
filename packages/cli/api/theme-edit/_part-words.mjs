@@ -9,6 +9,14 @@
  */
 
 /**
+ * Words for parts that have a header, footer or title bar of their own: a
+ * header said after one is that part's, never the app's top bar.
+ */
+export const OWNER_WORDS =
+  'dialog|modal|card|drawer|sheet|popover|panel|section|table|menu';
+const NOT_AN_OWNERS = `(?<!\\b(?:${OWNER_WORDS})s? )`;
+
+/**
  * Phrases for parts that Core's catalog cannot give: groups, variants,
  * font roles, phrases of several words, and words two components share.
  * They are read before the catalog's names and doc keywords
@@ -72,17 +80,16 @@ export const OVERRIDES = [
   [/\b((dropdown )?menus?)\b/, {on: 'dropdown-menu'}],
   // A part's own header or footer ("dialog header", "card footer") is that
   // part's, never the app's top bar or footer.
-  [
-    /(?<!\b(?:dialog|modal|card|drawer|sheet|popover|panel|section|table|menu)s? )\bfooters?\b/,
-    {on: 'layout-footer'},
-  ],
+  [new RegExp(`${NOT_AN_OWNERS}\\bfooters?\\b`), {on: 'layout-footer'}],
   [/\b(side ?nav|sidebar|side ?panel)\b/, {on: 'side-nav'}],
   [
     /\b(app (name|title)|logo|site title|product name)\b/,
     {on: 'top-nav-heading'},
   ],
   [
-    /(?<!\b(?:dialog|modal|card|drawer|sheet|popover|panel|section|table|menu)s? )\b(header|top ?bar|title ?bar|nav ?bar|app ?bar|masthead)\b/,
+    new RegExp(
+      `${NOT_AN_OWNERS}\\b(header|top ?bar|title ?bar|nav ?bar|app ?bar|masthead)\\b`,
+    ),
     {on: 'app-shell-header'},
   ],
   [/\b(page|app background|whole background|body background)\b/, {on: 'page'}],

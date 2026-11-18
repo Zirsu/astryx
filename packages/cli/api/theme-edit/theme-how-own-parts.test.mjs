@@ -105,3 +105,44 @@ it(
   },
   T,
 );
+
+it(
+  'keeps an edge the sentence draws, and binds "its" to the nearest part before it',
+  async test => {
+    needsBases(test);
+    expect(
+      (await answer('a red border along the top edge of the card')).sets,
+    ).toContain("border-top '1px solid #dc2626' --on card");
+    expect(
+      (await answer('a blue rule along the bottom edge of the dialog header'))
+        .sets,
+    ).toContain("border-bottom '1px solid #2563eb' --on dialog-header");
+    const page = (
+      await answer(
+        'cards with 8px corners, and the page with a navy background on its header',
+      )
+    ).sets;
+    expect(page).toContain("background-color '#1e3a8a' --on app-shell-header");
+    expect(page.some(c => /background-color '#1e3a8a' --on card/.test(c))).toBe(
+      false,
+    );
+    expect(
+      (await answer('a card inside a dialog with no padding around its header'))
+        .sets,
+    ).toContain('padding 0px --on dialog-header');
+  },
+  T,
+);
+
+it(
+  'reads a header after an owner word with no header part as that part, said missing',
+  async test => {
+    needsBases(test);
+    const {sets, texts} = await answer(
+      'a menu with no padding around its header',
+    );
+    expect(sets).toEqual(['padding 0px --on dropdown-menu']);
+    expect(texts.join(' ')).toMatch(/no menu header part of its own/);
+  },
+  T,
+);

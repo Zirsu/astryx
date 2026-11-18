@@ -1,9 +1,9 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
 /**
- * @file `editor how`: looks said together before the text they style
- * ("white bold 11px links") are each written, and links said with the top
- * bar are its nav items, never every link in the app.
+ * @file `editor how`: every look said for a text is written, its color
+ * before or after it, and links said with the top bar are its nav items,
+ * never every link in the app.
  *
  * @position api/theme-edit — tests
  */
@@ -117,6 +117,91 @@ it(
     const {sets} = await answer('a navy header and blue links');
     expect(sets).toContain("--color-text-accent '#2563eb'");
     expect(sets.some(c => /top-nav-item/.test(c))).toBe(false);
+  },
+  T,
+);
+
+it(
+  'keeps every look with the part said before it, and the color wherever it is said',
+  async test => {
+    needsBases(test);
+    const cards = (await answer('cards with bold 14px text')).sets;
+    expect(cards).toEqual(
+      expect.arrayContaining([
+        'font-weight 700 --on card',
+        'font-size 14px --on card',
+      ]),
+    );
+    expect(cards.some(c => /^text-size|--text-body-weight/.test(c))).toBe(
+      false,
+    );
+    const led = await answer('#3b5998 bold 13px text');
+    expect(led.sets).toEqual(
+      expect.arrayContaining([
+        '--text-body-weight 700',
+        'text-size 13',
+        "--color-text-primary '#3b5998' --mode light",
+      ]),
+    );
+    expect(led.texts.filter(t => /\bbut not\b/.test(t))).toEqual([]);
+  },
+  T,
+);
+
+it(
+  'reads a length before a text shadow or a link underline as neither a text size',
+  async test => {
+    needsBases(test);
+    for (const q of [
+      'headings with a 1px white text shadow',
+      'a 2px blue link underline',
+    ])
+      expect((await answer(q)).sets.some(c => /^font-size/.test(c))).toBe(
+        false,
+      );
+  },
+  T,
+);
+
+it(
+  "puts the top bar's links on its nav items, with a sidebar named or the bar said as the top nav",
+  async test => {
+    needsBases(test);
+    const side = (
+      await answer(
+        'a light gray sidebar and a top bar #3b5998 with white links',
+      )
+    ).sets;
+    expect(side).toContain("color '#ffffff' --on top-nav-item");
+    expect(side.some(c => /'#ffffff' --on side-nav-item/.test(c))).toBe(false);
+    const nav = (await answer('top nav #3b5998 with white bold 11px links'))
+      .sets;
+    expect(nav).toEqual(
+      expect.arrayContaining([
+        "color '#ffffff' --on top-nav-item",
+        'font-weight 700 --on top-nav-item',
+        'font-size 11px --on top-nav-item',
+      ]),
+    );
+    expect(nav.some(c => / --on link\b|--color-text-accent/.test(c))).toBe(
+      false,
+    );
+  },
+  T,
+);
+
+it(
+  'keeps links placed in the header, or listed apart, as the link color',
+  async test => {
+    needsBases(test);
+    expect(
+      (await answer('make the links in the header white')).sets.some(c =>
+        /^--color-text-accent '#ffffff' --on app-shell-header/.test(c),
+      ),
+    ).toBe(true);
+    const list = (await answer('navy header, blue links, rounder cards')).sets;
+    expect(list).toContain("--color-text-accent '#2563eb'");
+    expect(list.some(c => /top-nav-item/.test(c))).toBe(false);
   },
   T,
 );

@@ -431,6 +431,28 @@ const HUES = wordTable(
     mauve: '#b784a7',
   }),
 );
+
+/** Containers that have a header, footer or title bar of their own. */
+const OWNER_PARTS = 'dialog|modal|card|drawer|sheet|popover|panel';
+
+/**
+ * A container named, then "its header" (or footer, title bar) in the same
+ * sentence: group 1 is everything up to "its", group 2 the container, group
+ * 3 its element.
+ */
+const OWN_PART_WORD = new RegExp(
+  String.raw`(\b(${OWNER_PARTS})s?\b[^;.]*?)\bits (header|footer|title ?bar)\b`,
+  'g',
+);
+
+/**
+ * A container's element named ("dialog header"), then "the header" again in
+ * the same sentence: the same element.
+ */
+const OWN_PART_AGAIN = new RegExp(
+  String.raw`(\b(${OWNER_PARTS}) (header|footer|title ?bar)\b[^;.]*?)\bthe \3\b`,
+  'g',
+);
 /**
  * The palette names among the hues (terracotta, sage, slate…): read when
  * said whole, never a word a typo is corrected to ("state" is no slate).
@@ -2174,6 +2196,12 @@ export function partLexicon(ctx) {
           new RegExp(`\\b${key}s?(?:'s)?\\s+${phrase}s?\\b`),
           {on: part},
         ]);
+    // "dialog title bar", "drawer header bar": the bar is its header.
+    if (keys.has(`${key}-header`))
+      subParts.push([
+        new RegExp(`\\b${key}s?(?:'s)?\\s+(?:title|header) ?bars?\\b`),
+        {on: `${key}-header`},
+      ]);
     for (const sub of ['header', 'footer', 'title']) {
       const real =
         sub === 'title' && keys.has(`${key}-header-title-block`)
@@ -2185,7 +2213,7 @@ export function partLexicon(ctx) {
       const phrase = `${key} ${sub}`;
       if (OVERRIDES.some(([re]) => re.exec(phrase)?.[0] === phrase)) continue;
       subParts.push([
-        new RegExp(`\\b${key}s?[\\s-]${sub}s?\\b`),
+        new RegExp(`\\b${key}s?[\\s-]${sub}s?\\b(?! ?bars?\\b)`),
         real ? {on: real} : {on: key, missing: `${key} ${sub}`},
       ]);
     }
@@ -5757,6 +5785,23 @@ export function draftAnswer(ctx, env, question) {
         const bKind = valueKind(b) ?? valueKind(b.split(/\s+/)[0]);
         return kind && kind === bKind ? 'use ' : m;
       },
+    )
+    // "a dialog with no padding around its header": "its" is the part just
+    // named, so the header is the dialog's, never the app's top bar; "the
+    // header" said again in that sentence is the same one.
+    .replace(OWN_PART_WORD, (m, head, owner, part) => `${head}${owner} ${part}`)
+    .replace(
+      OWN_PART_AGAIN,
+      (m, head, owner, part) => `${head}the ${owner} ${part}`,
+    )
+    // "the dialog body", "the card's body": a container's body is its own
+    // inner area, the container, never the page's body.
+    .replace(/\b(dialog|modal|card|drawer|sheet|popover)(?:'s)? body\b/g, '$1')
+    // "at the top edge of the dialog" says where the part sits, never an
+    // edge to draw or another part to change.
+    .replace(
+      /\s*\b(?:at|along|across) the (?:top|bottom|left|right) edge of (?:the |its )?[a-z][\w-]*/g,
+      '',
     )
     // "bg #fff text #000": a new color after a color starts a new ask.
     .replace(
@@ -20159,6 +20204,18 @@ export function draftAnswer(ctx, env, question) {
             return {
               text: `${on} has no width of its own to scale (it takes the width its content and container give it); give a width, such as max-width 480px`,
               options: [],
+            };
+          // "full width", "spans the whole width", "edge to edge": the part
+          // fills its container, never a cap.
+          if (
+            !c.lengths[0] &&
+            /\b(full[- ]width|(?:full|whole|entire) width|edge[- ]to[- ]edge)\b/.test(
+              c.text,
+            )
+          )
+            return {
+              text: `the width${where}: the full width of what holds it`,
+              options: [[set('width', '100%', f)]],
             };
           const w =
             c.lengths[0] ??

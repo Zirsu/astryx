@@ -7531,7 +7531,12 @@ export function compileTheme(ctx, data, base) {
           if (toks.length === 1) putComp(s, t, toks[0], s.value);
         }
         if (kebab(s.thing) === 'color')
-          for (const tok of colorTokensReached(ctx.C, t))
+          for (const tok of colorTokensReached(
+            ctx.C,
+            t,
+            ctx.project,
+            /** @type {any} */ (ctx).parts?.pairs,
+          ))
             if (!new RegExp(`var\\(\\s*${tok}\\s*[,)]`).test(String(s.value)))
               putComp(s, t, tok, s.value);
         // A padding on a part whose box reads Core's padding variables is
@@ -10787,9 +10792,12 @@ export async function contrastProblems(ctx, data, res) {
         ? tokens.includes(x.thing)
         : x.source === 'property' &&
           x.thing === 'color' &&
-          colorTokensReached(ctx.C, /** @type {string} */ (t)).some(k =>
-            tokens.includes(k),
-          ));
+          colorTokensReached(
+            ctx.C,
+            /** @type {string} */ (t),
+            ctx.project,
+            /** @type {any} */ (ctx).parts?.pairs,
+          ).some(k => tokens.includes(k)));
     // (On the part around it, a setting for that part's variant the text
     // sits on counts.)
     const viaGround = latest(
@@ -14469,9 +14477,15 @@ export function stateSlot(own, state, when, wrapsControl = false, values = {}) {
  * @param {{MAP: Record<string, any>}} C
  * @param {string} part
  * @param {boolean} [deep]
+ * @param {(part: string) => boolean} [keep] which contained parts count, when deep
  * @returns {string[]}
  */
-export function innerTextTokens(C, part, deep = false) {
+export function innerTextTokens(
+  C,
+  part,
+  deep = false,
+  keep = (/** @type {string} */ _q) => true,
+) {
   const TEXT_ROLES = ['--color-text-primary', '--color-text-secondary'];
   /** @type {Set<string>} */
   const out = new Set();
@@ -14484,6 +14498,7 @@ export function innerTextTokens(C, part, deep = false) {
   add(rec?.inside);
   if (deep)
     for (const inner of rec?.contains ?? []) {
+      if (!keep(inner)) continue;
       const r = C.MAP[inner];
       add(r?.inside);
       // A part's own color counts where it reads the token always, or for
@@ -14606,12 +14621,58 @@ export function innerPropTokens(C, part, prop) {
  * it count, on the part alone.
  * @param {{MAP: Record<string, any>}} C
  * @param {string} part
+ * @param {{components?: Record<string, {targets: Array<{className: string}>}>}} [project]
+ * @param {Array<{text: string, within?: string[]}>} [pairs] the census's text pairs
  * @returns {string[]}
  */
-export function colorTokensReached(C, part) {
+export function colorTokensReached(C, part, project, pairs) {
   const inner = innerTextTokens(C, part);
-  if (inner.length || C.MAP[part]?.own?.color) return inner;
-  return innerTextTokens(C, part, true);
+  if (inner.length) return inner;
+  if (!C.MAP[part]?.own?.color) return innerTextTokens(C, part, true);
+  // A part with a color of its own that draws no text itself, whose text is
+  // a label of its own component drawn inside it (a select's option row,
+  // whose label is an item drawn as the select's option): the color reaches
+  // the tokens that label reads. Content an app puts inside (a card's
+  // heading) keeps its own color.
+  const anatomy = new Set(
+    Object.values(project?.components ?? {})
+      .find(c =>
+        c.targets.some(
+          (/** @type {{className: string}} */ t) =>
+            t.className === `astryx-${part}`,
+        ),
+      )
+      ?.targets.map((/** @type {{className: string}} */ t) =>
+        t.className.replace(/^astryx-/, ''),
+      ) ?? [],
+  );
+  if (!anatomy.size || drawsOwnText(pairs, part)) return inner;
+  return innerTextTokens(
+    C,
+    part,
+    true,
+    q =>
+      anatomy.has(q) ||
+      (C.MAP[q]?.drawnAs ?? []).some((/** @type {string} */ x) =>
+        anatomy.has(x),
+      ),
+  );
+}
+
+/**
+ * Whether a part draws text of its own, as the census draws it: false for a
+ * part whose every text is another part's inside it (a select's option row,
+ * whose label is an item), so a color set on it may reach the tokens those
+ * parts read. Without census pairs, true (the part's own color is its text).
+ * @param {Array<{text: string, within?: string[]}> | undefined} pairs
+ * @param {string} part
+ */
+function drawsOwnText(pairs, part) {
+  if (!Array.isArray(pairs)) return true;
+  return (
+    pairs.some(x => x.text === part) ||
+    !pairs.some(x => (x.within ?? []).includes(part))
+  );
 }
 
 /**

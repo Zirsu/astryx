@@ -431,6 +431,22 @@ const HUES = wordTable(
     mauve: '#b784a7',
   }),
 );
+
+/**
+ * Two or more text looks run together before the text they style: a color
+ * (a hue, white, black or a hex), a weight (bold, semibold) or a size
+ * (11px, 0.8rem), at least one of them a weight or a size; group 1 is the
+ * run, group 2 the text noun.
+ */
+const TEXT_LOOK_RUN = (() => {
+  const color = `#[0-9a-f]{3,8}|white|black|${Object.keys(HUES).join('|')}`;
+  const weightOrSize = String.raw`bold|semi-?bold|\d+(?:\.\d+)?(?:px|rem|pt)`;
+  const look = `(?:${color}|${weightOrSize})`;
+  return new RegExp(
+    String.raw`\b((?:${look}\s+)*(?:${weightOrSize})\s+(?:${look}\s+)*)(text|links?|labels?)\b`,
+    'gi',
+  );
+})();
 /**
  * The palette names among the hues (terracotta, sage, slate…): read when
  * said whole, never a word a typo is corrected to ("state" is no slate).
@@ -2542,7 +2558,8 @@ function aspectsOf(text) {
     ) ||
     (/\b(bigger|larger|smaller)\b/.test(c) &&
       /\b(text|font|headings?|titles?|h[1-6]|body)\b/.test(c)) ||
-    /\b\d+(px|rem) (text|font|labels?|type)\b/.test(c) ||
+    // (A link is text: "11px links" is its text size.)
+    /\b\d+(px|rem) (text|font|labels?|links?|type)\b/.test(c) ||
     // ("h3 20px", and "the h3 size 20px": a size word between them.)
     /\b(text|font|body|headings?|titles?|labels?|h[1-6])\s+(?:(?:font |text )?size\s+(?:to\s+|of\s+)?)?\d+(\.\d+)?(px|rem|em|pt)\b/.test(
       c,
@@ -5758,6 +5775,17 @@ export function draftAnswer(ctx, env, question) {
         return kind && kind === bKind ? 'use ' : m;
       },
     )
+    // "white bold 11px links", "bold 13px #3b5998 text": looks said
+    // together before the text they style are one ask each on that text
+    // ("white links, bold links, 11px links"), so none is lost.
+    .replace(TEXT_LOOK_RUN, (m, run, noun) => {
+      const looks = run.trim().split(/\s+/);
+      return looks.length < 2
+        ? m
+        : looks
+            .map((/** @type {string} */ look) => `${look} ${noun}`)
+            .join(', ');
+    })
     // "bg #fff text #000": a new color after a color starts a new ask.
     .replace(
       /(#[0-9a-f]{3,8}|\))\s+(?!(?:to|into|and|or|vs|than|then)\b)(?=[a-z][\w-]*\s*:?\s*(?:#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|oklch)\())/g,
@@ -8581,6 +8609,22 @@ export function draftAnswer(ctx, env, question) {
   // "nav items" in a question about the sidebar are the side nav's; an
   // underline on tabs is the tab indicator.
   const side = /\b(side ?nav|sidebar|side ?panel)\b/.test(q);
+  // Links said with the top bar ("top bar #3b5998 with white links", "the
+  // links in the header") are its nav items, never every link in the app:
+  // the clauses joined to the bar's by "with" or a comma, or that place
+  // the links in it.
+  let withBar = false;
+  for (const c of clauses) {
+    if (c.parts.some(p => p.on === 'app-shell-header')) withBar = true;
+    else if (withBar && !/^\s*(?:with|,)\s*$/.test(c.joint ?? ''))
+      withBar = false;
+    const inBar =
+      /\b(?:in|on|inside|across) (?:the )?(?:header|top ?bar|nav ?bar|app ?bar|title ?bar|masthead)\b/.test(
+        c.text,
+      );
+    for (const p of c.parts)
+      if (p.on === 'link' && (withBar || inBar)) p.on = 'top-nav-item';
+  }
   for (const c of clauses)
     for (const p of c.parts) {
       if (side && p.on === 'top-nav-item') p.on = 'side-nav-item';

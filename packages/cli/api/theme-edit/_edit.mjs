@@ -2468,9 +2468,7 @@ async function loadedForCheck(cwd, slug, skip) {
  *   look reaches the selected items, any other the part's own family
  */
 function aloneFlag(ctx, part, thing, state = null) {
-  return spreads(ctx, {on: part, thing, only: false, state})
-    ? ' --only'
-    : '';
+  return spreads(ctx, {on: part, thing, only: false, state}) ? ' --only' : '';
 }
 
 /**

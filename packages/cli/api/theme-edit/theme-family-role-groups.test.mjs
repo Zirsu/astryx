@@ -215,6 +215,39 @@ describe('a family look said of one member (Bootstrap 1.4)', () => {
     );
   }, 240_000);
 
+  it("a button frame's shadow goes on the button family with its border", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('bf', {cwd, like: 'neutral'});
+    const lines = await first(
+      'buttons with a 1px solid #333333 border and a 0 1px 2px #000000 shadow',
+      'bf',
+    );
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /^set bf border '1px solid #333333' --on button$/,
+        ),
+        expect.stringMatching(
+          /^set bf box-shadow '0 1px 2px #000000' --on button-like$/,
+        ),
+      ]),
+    );
+  }, 240_000);
+
+  it('a hovered button frame keeps its shadow with its border, in that state', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('hf', {cwd, like: 'neutral'});
+    const lines = await first(
+      'hovered buttons with a 1px solid #333333 border and a 0 1px 2px #000000 shadow',
+      'hf',
+    );
+    const border = lines.find(l => / border /.test(l)) ?? '';
+    const shadow = lines.find(l => / box-shadow /.test(l)) ?? '';
+    expect(shadow).toMatch(/--on button-like\b/);
+    expect(shadow).toMatch(/--state hover\b/);
+    expect(border).toMatch(/--state hover\b/);
+  }, 240_000);
+
   it('the modal frame reaches the drawer, sheet, popover and hover card', async ctx => {
     if (needBases(ctx)) return;
     await themeEditNew('d', {cwd, like: 'neutral'});

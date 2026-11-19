@@ -765,7 +765,10 @@ family. So `set … --on <part>` reaches the members of the part's family that
 draw the property alike: a color reaches only members that draw that same
 color, a shape, an edge or a layered fill reaches every member drawn alike,
 and a look for a moment or a state lands in each member's own state for it.
-The always-alike
+An effect (a shadow, a text shadow, a filter) stays on its part unless
+`--on` names the family, except an overlay's lift, which every overlay
+shares; `how` puts a frame said of a member (a border and a shadow
+together) on the member's family. The always-alike
 groups (inputs, checks, menus) take every change as one. `--only` keeps a
 setting on its part. A part's own setting wins over its family's, whatever
 their order; a later setting on another member that the family already

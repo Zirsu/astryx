@@ -14613,7 +14613,14 @@ export function draftAnswer(ctx, env, question) {
     const variants =
       C.variantValues(FAMILIES[holder]?.[0] ?? holder).variant ?? [];
     if (c.parts[0].when) continue;
-    if (variants.includes(lead0) && lead0 !== 'default')
+    // ("cards: transparent bottom border": a lead word with a side right
+    // after it is that side's line color, never a variant of the part.)
+    const sideColor = () =>
+      new RegExp(
+        `^(?:[^:]+:)?\\s*${lead0}\\s+(?:top|bottom|left|right)\\b`,
+        'i',
+      ).test(c.text);
+    if (variants.includes(lead0) && lead0 !== 'default' && !sideColor())
       c.parts = [{...c.parts[0], when: `variant:${lead0}`}];
     else if (
       c.state &&
@@ -26627,11 +26634,9 @@ export function draftAnswer(ctx, env, question) {
       const colored = (/** @type {string} */ v) => !isGraySeed(seedOf(v));
       // A color dial counts when the step changes the shades made from it
       // (a warm gray has a little hue to take out), as set measures it.
-      const hasColor = seedsInEffect(
-        ctx.project.cwd,
-        env.slug,
-        env.data,
-      ).some(f => vibrancyMoves(f.dial, f.seed, 0, 100));
+      const hasColor = seedsInEffect(ctx.project.cwd, env.slug, env.data).some(
+        f => vibrancyMoves(f.dial, f.seed, 0, 100),
+      );
       const help =
         'vibrancy sets how saturated every generated color is (0 is gray, 100 the most vivid, 50 the default)';
       // Every accent the theme shows moves the way asked in saturation.

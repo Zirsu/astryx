@@ -5,8 +5,8 @@
  * @input A theme's portable and local token maps, its generated status roles,
  *   and its `button` rules
  * @output The hover and pressed paint of each filled Button variant, per mode,
- *   as private `--_button-<variant>-<state>` values: the shared overlay where
- *   it keeps the label at 4.5:1, else a tint that does and shows
+ *   as private `--_button-<variant>-<state>` values. A state keeps the shared
+ *   overlay where it reads. Else it takes a readable tint.
  * @position Theme generation step beside statusRoleDerivation, called by
  *   generateThemeRules; Core's own values are precomputed in
  *   filledStatePaint.stylex.ts
@@ -71,10 +71,9 @@ export function statePaintFor(
 }
 
 /**
- * The smallest tint toward a target that shows and keeps the label readable
- * over each fill it is painted on (the fill, and a theme's own hover fill
- * over it, since a mouse press is also a hover), measured against the fill at
- * rest.
+ * The smallest tint toward a target that shows and keeps the label readable.
+ * It is measured over the fill and over a theme's own hover fill, since a
+ * mouse press is also a hover. The change is measured from the fill at rest.
  */
 function tintToward(
   target: RGBA,
@@ -138,9 +137,9 @@ function paintsAlong(
 }
 
 /**
- * Whether the shared hover and pressed overlay each keep the label at its
- * floor on this fill: over the fill, and over a theme's own hover fill, since
- * a mouse press is also a hover. A state it keeps readable keeps it.
+ * Whether the shared overlay keeps the label at its floor, per state. It is
+ * measured over the fill and over a theme's own hover fill, since a mouse
+ * press is also a hover.
  */
 function sharedOverlayReads(
   resolved: Record<string, string>,

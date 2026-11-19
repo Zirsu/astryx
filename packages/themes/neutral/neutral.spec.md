@@ -306,7 +306,9 @@ hex values still match the approved palette.
 **Decider:** `cixzhang`, `2026-10-25`
 
 Neutral paints status, tinted surfaces, and the pale destructive Button through
-the portable `--color-*` roles. It defines no local token for them other than
+the portable `--color-*` roles. The one exception is the destructive Button's
+dark-mode press: there the portable overlay drops its label under 4.5:1, so it
+takes Button FR15's readable tint. It defines no local token for them other than
 the deprecated `--astryx-theme-neutral-color-status-fill-accent` of DEC-1.
 
 This is the `spec:AST-006` FR10 exception for nine local names that earlier

@@ -1065,6 +1065,7 @@ export function Tour({
               variant="ghost"
               size="sm"
               label={t('@astryx.tour.back')}
+              aria-disabled={isPending || undefined}
               onClick={goBack}
             />
           )}
@@ -1076,6 +1077,7 @@ export function Tour({
                 ? (doneLabel ?? t('@astryx.tour.done'))
                 : (nextLabel ?? t('@astryx.tour.next'))
             }
+            aria-disabled={isPending || undefined}
             onClick={goNext}
           />
         </HStack>

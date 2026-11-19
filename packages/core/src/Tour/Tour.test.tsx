@@ -812,11 +812,16 @@ describe('Tour scroll, preparation and focus details (AST-119 FR7, FR9, FR15, FR
     fireEvent.click(button('Back'));
     await act(async () => {});
     expect(dialog()).toHaveAttribute('aria-busy', 'true');
-    // The last step still shows its Done control. It ends no tour now.
+    // The last step still shows its Done control. It stays focusable, says
+    // that it is disabled, and ends no tour now.
+    expect(button('Done')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Back')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Done')).not.toBeDisabled();
     fireEvent.click(button('Done'));
     expect(onEnd).not.toHaveBeenCalled();
     await act(async () => finish());
     await waitFor(() => expect(dialog()).toHaveAccessibleName('First title'));
+    expect(button('Next')).not.toHaveAttribute('aria-disabled');
   });
 
   it('moves focus to the heading from the page body at a step change, with no announcement', async () => {

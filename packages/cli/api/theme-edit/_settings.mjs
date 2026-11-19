@@ -6809,6 +6809,14 @@ export function compileTheme(ctx, data, base) {
             x;
     }
   };
+  /** The focus dial's look for the whole theme, if any. */
+  const focusLook =
+    [...data.settings]
+      .reverse()
+      .find(x => x.source === 'dial' && x.thing === 'focus' && !x.on)?.value ??
+    null;
+  const FOCUS_GLOW =
+    '0 0 0 var(--focus-outline-width) var(--focus-outline-color)';
   /**
    * A resting shadow on a part that draws rings in its box-shadow in some
    * states (an input's hover and focus rings): for each set of the part's
@@ -6889,6 +6897,15 @@ export function compileTheme(ctx, data, base) {
     /** What Core draws for a set in a state. @param {{pairs: string[], rest: string | null, states: Map<string, string>}} set @param {string} state @returns {string | null} */
     const coreOf = (set, state) => {
       const own = set.states.get(state);
+      // A whole-theme focus look (the focus dial's glow) is every field's
+      // focus ring too.
+      if (
+        own != null &&
+        focusLook === 'glow' &&
+        /^focus/.test(state) &&
+        !/^\s*none\s*$/i.test(own)
+      )
+        return FOCUS_GLOW;
       if (own != null) return own;
       // A set that refines another and has no rule of its own there keeps
       // its resting value (a status's none); a set alone draws nothing new.
@@ -7330,6 +7347,33 @@ export function compileTheme(ctx, data, base) {
           Object.assign(block({...s, mode: undefined}, fill), edge);
           if (Object.keys(rest).length)
             Object.assign(block({...s, mode: undefined}, t), rest);
+        }
+      } else if (s.thing === 'focus') {
+        // Parts that draw focus as an outline read the focus tokens; the
+        // fields, which ring themselves in their shadow, take the same look
+        // through withRingStates (coreOf reads the dial).
+        if (s.value === 'glow') {
+          putTok('--focus-outline-width', '0.25rem');
+          putTok('--focus-outline-offset', '0px');
+          putTok(
+            '--focus-outline-color',
+            'color-mix(in srgb, var(--color-accent) 25%, transparent)',
+          );
+          for (const target of ctx.project.target.keys()) {
+            const rested = data.settings.some(
+              y =>
+                y.source === 'property' &&
+                kebab(y.thing) === 'box-shadow' &&
+                !y.state &&
+                partsOf(ctx, y).includes(target),
+            );
+            if (!rested)
+              withRingStates(
+                {...s, source: 'property', thing: 'box-shadow', on: target},
+                target,
+                null,
+              );
+          }
         }
       } else if (s.thing === 'buttons') {
         const primary = block(

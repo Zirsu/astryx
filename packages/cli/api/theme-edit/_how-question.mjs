@@ -968,7 +968,7 @@ export function cornersNamed(text, part = null) {
       new RegExp(`\\b${part.split('-').join('[\\s-]')}(?:e?s)?\\b`, 'g'),
       ' ',
     );
-  t = t.replace(/\bupper\b/g, 'top').replace(/\blower\b/g, 'bottom');
+  t = t.replace(/\bupper\b/g, 'top');
   const KEY = /** @type {Record<string, string>} */ ({
     'top-left': 'start-start',
     'top-right': 'start-end',
@@ -1623,14 +1623,7 @@ function scaled(v, f) {
 function withoutAmount(text) {
   return text
     .replace(/\bby a factor of \d*\.?\d+\b/g, ' ')
-    .replace(
-      /\b(scale|multiply)\b([^.]*?)\bby \d*\.?\d+\b(?!\s*(px|rem|em|%))/g,
-      '$1$2',
-    )
     .replace(/\b\d*\.?\d+(?:px)?\s*(?:times|x|×)(?=\s|$|\b)/g, ' ')
-    .replace(/(^|\s)[x×]\s?\d*\.?\d+\b/g, ' ')
-    .replace(/(^|[\s(])[+-]\s?\d{1,3}(?:\.\d+)?(?:px)?\s?(%|percent\b)/g, ' ')
-    .replace(/(?:^|\s)0?\.\d+(?:px)?\s+(?=(the|of)\b)/g, ' ')
     .replace(
       /\b\d{1,3}(?:\.\d+)?(?:px)?\s?(%|percent\b)\s*(?=(bigger|larger|more|wider|taller|thicker|higher|roomier|smaller|less|tighter|narrower|thinner|shorter|lower|transparent|opaque|strength|of|as)\b)/g,
       ' ',
@@ -2159,10 +2152,6 @@ function withoutLooksNow(text) {
         /\b(?:(?:is|are|it'?s|looks?|stays?)\s+)?(?:still|currently|right now)\s+((?:[a-z]+|#[0-9a-f]{3,8})\b)/gi,
         (m, w) => (colorsIn(w).length ? ' ' : m),
       )
-      .replace(
-        /\b(?:is|are|it'?s)\s+((?:[a-z]+|#[0-9a-f]{3,8}))\s+now\b/gi,
-        (m, w) => (colorsIn(w).length ? ' ' : m),
-      )
       // (Spaces only: a line break between asks stays a break.)
       .replace(/[ \t]{2,}/g, ' ')
   );
@@ -2288,11 +2277,7 @@ function keepsAsExcept(question) {
       },
     );
   if (!kept.length) return question;
-  rest = rest
-    .replace(/^\s*(?:[,;]|and\b|but\b|then\b)\s*/i, '')
-    .replace(/\s*(?:[,;]|\band|\bbut|\bthen)\s*$/i, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+  rest = rest.replace(/^\s*(?:[,;]|and\b|but\b|then\b)\s*/i, '').trim();
   // Only a keep: nothing to change.
   if (!/[a-z]/i.test(rest)) return question;
   return /\bexcept\b/i.test(rest)
@@ -2427,12 +2412,8 @@ export function exactFactor(text) {
   const t = text
     .toLowerCase()
     .replace(/½/g, ' 1/2 ')
-    .replace(/¼/g, ' 1/4 ')
-    .replace(/⅓/g, ' 1/3 ')
     .replace(/×/g, ' x ')
-    .replace(/(\d)(?:px)?\s*percent\b/g, '$1%')
-    .replace(/(\d)px(?=\s*(?:%|times|x\b))/g, '$1')
-    .replace(/\s+/g, ' ');
+    .replace(/(\d)(?:px)?\s*percent\b/g, '$1%');
   // (Fainter and weaker are less of a line or tint: "50% fainter" is half
   // its strength.)
   const SHRINK =
@@ -3067,10 +3048,6 @@ function aspectsOf(text) {
         .replace(
           /\b(?:round(?:ed)?|circular)(?:\s+(?:sans|serif|friendly|soft|bold|big))*\s+(?:fonts?|typefaces?|type|lettering|letters)\b/g,
           ' font ',
-        )
-        .replace(
-          /(?<!\b(?:into|as|to|like|be|them|it)\s)\bcircles?\b/g,
-          (m, at) => (colorsIn(c.slice(at)).length ? ' ' : m),
         ),
     )
   )
@@ -3514,7 +3491,6 @@ function namedLists(q, partWords, isVariant) {
           return m;
         },
       )
-      .replace(/ X_ONES ones?\b/g, '')
   );
 }
 
@@ -3662,15 +3638,9 @@ function clausesOf(q, partWords, words = null) {
       )
       // "when I tab to a link": the key, not the tab part.
       .replace(/\b(i |we |you )?tab(bing)? (to|through|into)\b/g, ' ')
-      // "slide in", "zoom out": a motion, not the slider part.
-      .replace(/\b(?:fade|slide|zoom)[sd]?[- ](?:in|out)\b/g, ' ')
       // "from the page color to …": the page's color as a value (a stop),
       // never the page as a part to change (PAGE_COLOR_REF).
-      .replace(PAGE_COLOR_REF, ' ')
-      .replace(/\bvar\([^)]*\)|--[a-z][\w-]*/g, ' ')
-      .replace(/\b[a-z]+(?:-[a-z]+)+\b/g, m =>
-        cssProperties().has(m) ? ' ' : m,
-      );
+      .replace(PAGE_COLOR_REF, ' ');
     const cornerWords = /\b(round|corner|radius|shape|circular)/.test(text);
     for (const [re, part] of partWords) {
       // (A part word is a word of its own, never one half of a hyphenated
@@ -4392,10 +4362,6 @@ export function namedProperty(text) {
     const rest = flat
       .slice((m.index ?? 0) + m[0].length)
       .replace(/^(?:to|of|is|=)\s+/, '')
-      .replace(
-        /\s+(?:on|for|in|when|while|if)\s+(?:the\s+|all\s+|every\s+)?[a-z][\w-]*.*$/,
-        '',
-      )
       .trim();
     const tokens = valueWords(rest);
     // "padding NaNpx": a length the property cannot take.
@@ -4922,14 +4888,9 @@ export function draftAnswer(ctx, env, question) {
       const mode = modeNear(w);
       return mode ? ` in ${mode} mode ` : m;
     })
-    .replace(/\b(dark|light)[- ]?mode\b/gi, '$1 mode')
     .replace(
       /\b(?:at night|in the night|night ?(?:mode|theme)|night ?time)\b/gi,
       'in dark mode',
-    )
-    .replace(
-      /\b(?:in the day|during the day|day ?(?:mode|theme)|day ?time)\b/gi,
-      'in light mode',
     );
   // "darker but not darker than #1e3a8a": a color bound is a limit every
   // color the answer writes is held to (after the answers are made), never
@@ -5011,7 +4972,6 @@ export function draftAnswer(ctx, env, question) {
       /\b(?:more\s+)?(transparent|translucent|see-through)\s+by\s+((?:a|an|one|two|three)\s+(?:half|thirds?|quarters?|fifths?|tenths?)|half)\b/gi,
       '$2 more $1',
     )
-    .replace(/\b([a-z]{3,}er)\s+by\s+(\d{1,3}(?:\.\d+)?)\s?%/gi, '$2% $1')
     // ("the warning color darker so it reads on the page": what it is read
     // on is the ground, never the thing changed; "readable" says the
     // purpose.)
@@ -5024,20 +4984,6 @@ export function draftAnswer(ctx, env, question) {
     .replace(
       /\bwhen\s+(?:the\s+)?([a-z][a-z -]*?)\s+(?:are|is|get|gets)\s+focused\s*,?\s*(?:give\s+them\s+|show\s+)?(?:a|an)?\s*((?:[^,;.]*?\s)?)rings?\b/gi,
       'focus ring on $1 $2',
-    )
-    .replace(
-      /\b(?<!focus(?:-visible|-within)?[\s-])rings?\b/gi,
-      (m, _at, whole) =>
-        /\bfocus(?:ed|ing)?\b/i.test(String(whole)) &&
-        !/\bfocus\s+rings?\b/i.test(String(whole))
-          ? 'focus ring'
-          : m,
-    )
-    // ("large text", "small type": the text's size the way said.)
-    // ("small text" names the supporting text, never a way.)
-    .replace(
-      /\b(large|big|huge)\s+(text|type|print|lettering)\b(?!\s+(?:bigger|smaller|larger|on|in|for)\b)/gi,
-      'larger $2',
     )
     // ("grayscale", "black and white only, no color": no color in the
     // generated colors, the vibrancy dial at 0.)
@@ -5108,10 +5054,6 @@ export function draftAnswer(ctx, env, question) {
       /\b(?:frosted(?:\s+glass)?|glassy|glass(?:morphism)?)(?:\s+(?:look|effect|style|surfaces?|cards?|panels?))?\b|\btranslucent\s+with\s+(?:a\s+)?blur\b/gi,
       'make the surfaces glass',
     )
-    .replace(
-      /\b(?:make\s+)?(?:the\s+)?(?:cards?|panels?|surfaces?)\s+make the surfaces glass\b/gi,
-      'make the surfaces glass',
-    )
     // ("tight dense spacing": the rung said wins over the way.)
     .replace(
       /\b(tight|compact|roomy|spacious)\s+(?:and\s+)?(?:dense|denser|airy|airier|loose|looser)\b|\b(?:dense|denser|airy|airier|loose|looser)\s+(?:and\s+)?(tight|compact|roomy|spacious)\b/gi,
@@ -5176,10 +5118,6 @@ export function draftAnswer(ctx, env, question) {
           ? `${mode} theme with ${hue} accent`
           : m,
     )
-    // ("deeper blue": a dark shade of the hue.)
-    .replace(/\b(?:deeper|richer)\s+(?=([a-z]+)\b)/gi, (m, hue) =>
-      Object.hasOwn(HUES, String(hue).toLowerCase()) ? 'dark ' : m,
-    )
     // ("easy to read at night", "for reading at night": a dark mode by
     // default, and larger text for "easy to read".)
     .replace(
@@ -5190,9 +5128,6 @@ export function draftAnswer(ctx, env, question) {
     // ("bold headings without being loud": a feel to stay clear of, its own
     // clause, never a "without" that undoes the ask before it.)
     .replace(/[,;]?\s*\bwithout\s+(?:being|looking|feeling)\s+/gi, ', not ')
-    // ("off-white", "ink blue", "grass green", "safety orange", "slate
-    // blue-gray": a color named in two words is one name in the table.)
-    .replace(/\boff[- ]white\b/gi, 'offwhite')
     .replace(/\bink[- ]blue\b/gi, 'inkblue')
     .replace(/\bgrass[- ]green\b/gi, 'grassgreen')
     .replace(/\bsafety[- ]orange\b/gi, 'safetyorange')
@@ -5213,49 +5148,6 @@ export function draftAnswer(ctx, env, question) {
     .replace(
       /(?<!\bnot\s)\b(?:pure|true|plain|solid)\s+(white|black)\b/gi,
       (_m, w) => (String(w).toLowerCase() === 'white' ? '#ffffff' : '#000000'),
-    )
-    // ("amber for warnings", "red only for alerts": the role color.)
-    .replace(
-      /(?<![\w#-])((?:[a-z]+\s+)?(?:[a-z]+|#[0-9a-f]{3,8})(?:\s+#[0-9a-f]{3,8})?)\s+(?:only\s+|just\s+)?(?:for|reserved for|on)\s+(?:the\s+|all\s+)?(warnings?|success(?:es)?|info(?:rmation)?|notices?|errors?)\b/gi,
-      (m, color, role, at, whole) => {
-        if (!colorsIn(String(color).toLowerCase()).length) return m;
-        // (Only a color said alone for the role, "amber for warnings":
-        // "red text on the info banner" is the banner's text, in its info
-        // look, never the info color.)
-        const colorAlone = String(color)
-          .toLowerCase()
-          .split(/\s+/)
-          .every(
-            w =>
-              /^#[0-9a-f]{3,8}$/.test(w) ||
-              colorsIn(w).length ||
-              /^(?:light|dark|pale|deep|soft|bright|warm|cool|muted|vivid|rich|pastel)$/.test(
-                w,
-              ),
-          );
-        const next = String(whole)
-          .slice(Number(at) + m.length)
-          .toLowerCase()
-          .split(/[,;.:]/)[0]
-          .trim()
-          .split(/\s+/)
-          .slice(0, 3)
-          .join(' ');
-        const partFollows = partLexicon(ctx).parts.some(([re]) =>
-          re.test(` ${next} `),
-        );
-        if (!colorAlone || partFollows) return m;
-        // (A typed value said with a name is the color.)
-        const typed = /#[0-9a-f]{3,8}/i.exec(String(color))?.[0];
-        const r = /^warn/i.test(role)
-          ? 'warning'
-          : /^succ/i.test(role)
-            ? 'success'
-            : /^err/i.test(role)
-              ? 'danger'
-              : 'info';
-        return `${r} color ${typed ?? color}`;
-      },
     )
     // ("status colors: green #15803d, amber #b45309, red #b91c1c"): with
     // status said, each hue is its status's color, green success, amber
@@ -5390,12 +5282,6 @@ export function draftAnswer(ctx, env, question) {
             : null;
         return dial ? `${lead}${dial} ${v}` : m;
       },
-    )
-    // ("Feel: border darkens on hover."): a bare label before its colon
-    // is no clause of its own.
-    .replace(
-      /(^|[.;,!?]\s*)(?:look|feel|theme|vibe|style|palette)\s*:\s*/gi,
-      '$1',
     )
     // ("a confident, modern look: deep navy, …"): the list after a look's
     // colon is pieces of their own.
@@ -5536,10 +5422,6 @@ export function draftAnswer(ctx, env, question) {
       /\bmore\s+(?:cheerful|lively|vibrant|joyful|fun)\b|\b(?:cheerful|lively|joyful)\b/gi,
       'more colorful',
     )
-    // ("tailwind shadow-sm"): the shadow sizes by their class names.
-    .replace(/\bshadow-(?:xs|sm)\b/gi, 'small shadow')
-    .replace(/\bshadow-(?:lg|xl|2xl)\b/gi, 'large shadow')
-    .replace(/\bshadow-md\b/gi, 'medium shadow')
     // ("divided by 1px lines", "separated by thin lines": lines between,
     // never an amount.)
     .replace(/\b(?:divided|separated)\s+by\s+/gi, 'with ')
@@ -5548,7 +5430,6 @@ export function draftAnswer(ctx, env, question) {
       /\b(?:big|bigger|large|larger)\s+touch\s+targets?\b/gi,
       'more spacing on buttons and inputs',
     )
-    .replace(/\btouch\s+targets?\b/gi, 'buttons and inputs')
     .replace(
       /\brows?\s+(?:in|of)\s+(?:the\s+|a\s+)?(menus?|dropdowns?|lists?|selects?)\b/gi,
       '$1 items',
@@ -5560,7 +5441,6 @@ export function draftAnswer(ctx, env, question) {
       (m, color) =>
         colorsIn(String(color).toLowerCase()).length ? `${color} page ` : m,
     )
-    .replace(/\bpaper\s+(?=background\b)/gi, 'paper page ')
     // ("32px menu items", "40px rows": a length before an item noun is its
     // height.)
     .replace(
@@ -5577,12 +5457,6 @@ export function draftAnswer(ctx, env, question) {
       /\b((?:[a-z]+\s+)?(?:items?|rows?))\s+with\s+(?:an?\s+)?(\d+px\s+)?(?:thin\s+)?(?:lines?|dividers?|rules?|separators?)\b/gi,
       (_m, what, w) =>
         `${w ? String(w).trim() : '1px'} bottom border on ${what}`,
-    )
-    // ("32px rows in the menu", "dividers between list rows": a menu's or a
-    // list's rows are its items.)
-    .replace(
-      /\brows?\s+(?:in|of)\s+(?:the\s+|a\s+)?(menus?|dropdowns?|lists?|selects?)\b/gi,
-      '$1 items',
     )
     .replace(/\b(menu|dropdown|list)\s+rows?\b/gi, '$1 items')
     // ("make it calmer", "a calm dark mode": with no part named, the theme
@@ -5643,11 +5517,6 @@ export function draftAnswer(ctx, env, question) {
     .replace(
       /\b(?:without|no)\s+vertical\s+(?:borders?|lines?|dividers?)\b/gi,
       'border-inline 0',
-    )
-    // ("use the system font": the font named, never a part called so.)
-    .replace(
-      /\b(?:use|using|with|switch to|go with)\s+(?:the|a)\s+(system|serif|sans-serif|sans|monospace|mono|rounded|display)\s+(font|typeface|type)\b/gi,
-      '$1 $2',
     )
     // ("dark mode first", "dark first": the mode the app opens in.)
     .replace(/\b(dark|light)(?:\s+mode)?\s+first\b/gi, '$1 mode by default')
@@ -5940,11 +5809,6 @@ export function draftAnswer(ctx, env, question) {
       /\b(?:never|don'?t|do not)\s+(?:use|give|put|add)\s+(?:any\s+)?(?:rounded|round|curved)\s+(?:corners|edges)\s+(?:on|to)\s+(?:the\s+)?([a-z][a-z -]*?)(?=\s*(?:[;,.!?]|$))/gi,
       "don't change the $1",
     )
-    // "remove every shadow": every one of them, as "all shadows" says.
-    .replace(
-      /\b(remove|drop|delete|kill|get rid of|take off|no more)\s+every\s+([a-z]+?)s?\b/gi,
-      '$1 all $2s',
-    )
     // "give neither the cards nor the popovers a border": a thing given
     // to neither part is removed from both.
     .replace(
@@ -6060,12 +5924,10 @@ export function draftAnswer(ctx, env, question) {
   // "nobody asked for borders", "who needs X", "shadows 👎".
   question = question
     .replace(/\b([a-z]+) (?:👎|❌)/gi, 'no $1')
-    .replace(/(?:👎|❌)\s*([a-z]+)/gi, 'no $1')
     .replace(
       /\b(?:enough with|quit with|nobody asked for|no one asked for|who needs|get rid of all|(?:i )?loathe) (?:the |all the |these |those )?/gi,
       'no ',
     )
-    .replace(/^\s*([a-z][a-z -]*?)\s*(?:👎|:-?\(|:thumbsdown:)\s*$/i, 'no $1')
     // "too dark, I hate it": the description is the ask.
     .replace(
       /[,.;!]?\s*(?:i )?(?:hate|dislike|can'?t stand) (?:it|this|that)\b[.!]*/gi,
@@ -6078,22 +5940,10 @@ export function draftAnswer(ctx, env, question) {
     /\b(tell me|explain|what does|how does|but not too|stop (making|turning|being|using)|don'?t (touch|change)(?! (the )?(dark|light) mode)|leave (?!(?:the )?(?:dark|light) mode)[a-z ]+ alone|who made|just what i wanted|eyes hurt|is a great)\b|^\s*(yeah|oh sure|sure|great|wow)\b|,\s*nice[.!]*\s*$/i;
   const QUESTION_CLAUSE =
     /^\s*(?!(?:can|could|would|will) you\b|why (?:are|is|aren'?t|isn'?t)\b[^?]*\bnot\b|why (?:are|is) [^?]*\bso [a-z]+\b|why not\b|why don'?t (?:we|you)\b|what about\b|what if\b|how about\b|is it possible\b|is there a way\b|can we\b|could we\b)(what|whats|what's|which|why|where|who|when|is|are|does|do|did|can|could|should|will)\b[^?]*\?+!*\s*$|^\s*(?!why not\b|why don'?t (?:we|you)\b|what about\b|what if\b|why (?:are|is|aren'?t|isn'?t)\b[^?]*\bnot\b|why (?:are|is) [^?]*\bso [a-z]+\b)(what|whats|what's|which|why|where)\b|^\s*(?!is it possible\b|is there a way\b)(are|is|does|did|would|should) (my|the|it|this|these|those|our|there|a|an|square|round|rounder|bigger|smaller|darker|lighter)\b/i;
-  // "if you can", "if possible": politeness, not a condition. "no fewer
-  // than 2px": the number, the value asked; beside a way ("smaller but no
-  // less than 64px") a lower bound on it, as the bound reader names it.
-  const wayBeside =
-    /\b(smaller|thinner|sharper|narrower|shorter|tighter|bigger|larger|thicker|rounder|wider|taller|roomier)\b/i.test(
-      question,
-    );
-  question = question
-    .replace(
-      /\b(?:if (?:you can|possible|you could|you don'?t mind|it'?s not too much trouble|it is not too much trouble)|when you get a chance)\b[,]?\s*/gi,
-      '',
-    )
-    .replace(
-      /\bno (?:less|fewer) than\s+(?=\d)/gi,
-      wayBeside ? 'at least ' : '',
-    );
+  question = question.replace(
+    /\b(?:if (?:you can|possible|you could|you don'?t mind|it'?s not too much trouble|it is not too much trouble)|when you get a chance)\b[,]?\s*/gi,
+    '',
+  );
   // "dark page #0b0b0f", "dark.page=#…", "dark page: #…": the mode word
   // scopes the color. "dark mode only: accent #…" is that mode, not a
   // dark-only theme. Vocabulary that names a direction: nuke/kill/zap =
@@ -6224,32 +6074,22 @@ export function draftAnswer(ctx, env, question) {
       /\b(?:rimuovi|togli|elimina|entferne|quita|retire)\b\s*(?:l'|la |le |il |lo |el |los |las |o |a |os |as |die |der |das |den )?/gi,
       'no ',
     )
-    .replace(
-      /\b(?:sans|sin|sem|ohne)\s+(?=(?:l'|la |le |el |o |a |den )?(?:ombres?|bordures?|sombras?|bordes?|bordas?|schatten|rand)\b)/gi,
-      'no ',
-    )
     // "those dialog shadows are heavy": too heavy, so lighter.
     .replace(
       /\b(?:are|is|look|looks|seem|seems) (?:so |very |way |kinda |pretty |quite )?(heavy|strong|harsh|loud|thick|dark|bright)\b/gi,
       'too $1',
     )
-    .replace(/\b(dark|light)mode\b/gi, '$1 mode')
     .replace(/\b(?:nuke|kill|zap|axe)\b/gi, 'remove')
     .replace(
       /\bsharpen (?:the |all the |every |all )?([a-z]+)/gi,
       'make the $1 sharper',
     )
-    .replace(/\bzero out (?:the )?([a-z ]+?)(?=$|[,;.])/gi, '$1 0')
     // Zero, none or no in any position is that property at 0 (or none):
     // "zero border on cards", "card corners zero", "opacity zero", "remove
     // the top padding", "padding left zero"; a shadow at 0 is no shadow.
     .replace(
       /\b(?:no|remove|get rid of|zero|drop)\s+(?:the\s+|all\s+)?(top|bottom|left|right|horizontal|vertical|side)\s+(padding|margin|spacing)\b/gi,
       '$1 $2 0',
-    )
-    .replace(
-      /\b(?:no|remove|get rid of|drop)\s+(?:the\s+|all\s+)?(padding|margin)\s+(?:on\s+|at\s+)?(?:the\s+)?(top|bottom|left|right)\b/gi,
-      '$2 $1 0',
     )
     .replace(
       /\bzero\s+(?:the\s+)?((?:border(?:[- ]?(?:width|radius))?|shadows?|drop shadows?|opacity|radius|corners?|corner radius|letter[- ]?spacing|tracking|padding|gaps?|margins?|spacing)\b)/gi,
@@ -6303,10 +6143,6 @@ export function draftAnswer(ctx, env, question) {
       '$1background alpha 0.5',
     )
     .replace(
-      /\b(background|fill)\s+(?:semi[- ]?transparent|translucent|see[- ]through|half[- ]transparent)\b/gi,
-      'background alpha 0.5',
-    )
-    .replace(
       /\b(background|fill)\s+(\d{1,2})\s?%\s+transparent\b/gi,
       (_m, _b, n) =>
         `background alpha ${Number((1 - Number(n) / 100).toFixed(2))}`,
@@ -6337,7 +6173,7 @@ export function draftAnswer(ctx, env, question) {
       /\b(\d{1,3}(?:\.\d+)?)\s?%\s+((?:light |dark )?(?:gr[ae]y|black|white|blue|red|green|yellow|orange|purple|pink|teal|cyan|indigo|violet|brown|navy)|#[0-9a-f]{3,8})\b(?!\s*(?:lighter|darker|more|less|bigger|smaller))/gi,
       (m, n, color) =>
         Number(n) <= 100
-          ? `color-mix(in srgb, ${color.replace(/\s+/g, '').replace('grey', 'gray')} ${n}%, transparent)`
+          ? `color-mix(in srgb, ${color.replace(/\s+/g, '')} ${n}%, transparent)`
           : m,
     )
     .replace(/\bhalf as much again\b/gi, 'half again')
@@ -6449,10 +6285,6 @@ export function draftAnswer(ctx, env, question) {
       /\b((?:drop |box )?shadows?)\s+((?:a (?:bit|little|touch) |slightly |much )?)sharper\b/gi,
       '$1 $2less blur',
     )
-    .replace(/\bsharper\s+((?:drop |box )?shadows?)\b/gi, '$1 less blur')
-    // "shadows less blurry", "not as blurry": less blur, as sharper is;
-    // never fainter, and never a removal ("not").
-    .replace(/\b(?:less|not as|not so)\s+blur(?:ry|red)?\b/gi, 'less blur')
     // "body text thinner": a thinner stroke, so a lighter weight; never the
     // border width.
     .replace(
@@ -6480,18 +6312,6 @@ export function draftAnswer(ctx, env, question) {
         return levels.length
           ? `, ${levels.map(n => `h${n} ${ask}`).join(', ')}`
           : m;
-      },
-    )
-    // "h2 through h4 bold": the ask for each level in the range.
-    .replace(
-      /\b(?:headings?\s+)?h([1-6])\s*(?:through|thru|to|until|-|\u2013)\s*h([1-6])\b([^,;.\n]*)/gi,
-      (m, a, b, rest) => {
-        const [lo, hi] = [Number(a), Number(b)].sort((x, y) => x - y);
-        if (lo === hi || !rest.trim()) return m;
-        return Array.from(
-          {length: hi - lo + 1},
-          (_, i) => `h${lo + i}${rest}`,
-        ).join(', ');
       },
     )
     // No letter spacing is letter spacing 0.
@@ -6563,9 +6383,6 @@ export function draftAnswer(ctx, env, question) {
       (_m, _a, d, way) =>
         `${Number(((1 / /** @type {Record<string, number>} */ ({third: 3, quarter: 4, fifth: 5})[String(d).toLowerCase()]) * 100).toFixed(3))}% ${way}`,
     )
-    .replace(/\bhalf\s+as\s+(dark|light)\b/gi, (_m, w) =>
-      /dark/i.test(w) ? '50% lighter' : '50% darker',
-    )
     // (A share before a way, "two thirds fainter", "1/3 bigger", is that
     // share more or less, "N% fainter"; elsewhere that share of now.)
     .replace(
@@ -6587,8 +6404,6 @@ export function draftAnswer(ctx, env, question) {
         return way && !of ? `${pct}%` : `${pct}% of`;
       },
     )
-    .replace(/\bflatten (?:the )?([a-z]+)/gi, 'make the $1 flat')
-    .replace(/\b([a-z][a-z -]*?)\s*\+\+/gi, 'more $1')
     .replace(/\b([a-z][a-z -]*?)\s*--(?![a-z])/gi, 'less $1')
     .replace(/\b([a-z][a-z -]*?)\s*[:=]\s*(?:off|none|no)\b/gi, 'no $1');
   // (A border's sides said in a list stay one segment: no comma split
@@ -6774,15 +6589,7 @@ export function draftAnswer(ctx, env, question) {
     // Questions in a script how cannot read word by word keep their ask.
     if (/[^ -~]/.test(t0.replace(/[\u{1F000}-\u{1FFFF}\u2000-\u2BFF]/gu, '')))
       return true;
-    if (
-      VERB.test(
-        raw
-          .replace(POLITE, '')
-          .replace(/^(?:the|my|our|all|every|a|an)\s+/, '')
-          .trim(),
-      )
-    )
-      return true;
+    if (VERB.test(raw.replace(POLITE, '').trim())) return true;
     const t = t0
       .replace(POLITE, '')
       .replace(
@@ -6904,7 +6711,7 @@ export function draftAnswer(ctx, env, question) {
     !/\b(?:please|pls)\b/i.test(raw0) &&
     (raw0.match(/[A-Z]/g) ?? []).length <= 12 &&
     raw0.replace(/\b[A-Z]{2,}\b/g, '').toLowerCase() ===
-      raw0.replace(/\b[A-Z]{2,}\b/g, '').replace(/^./, ch => ch.toLowerCase());
+      raw0.replace(/\b[A-Z]{2,}\b/g, '');
   const SARCASTIC_REPLY = /^\s*(?:yes|yeah|yep|sure|oh yes)\b[\s,]+because\b/i;
   // A question about how the theme is now ("is the shadow still there?"),
   // with the rest only naming looks, no verb, no request ("cards no
@@ -6997,7 +6804,6 @@ export function draftAnswer(ctx, env, question) {
         const aside = x
           .trim()
           .replace(/^(?:and|or|but|also|plus)\s+/i, '')
-          .replace(/[\s,]+(?:please|pls|plz|thanks|thx)[.!]*$/i, '')
           .trim();
         if (
           !part &&
@@ -7073,9 +6879,6 @@ export function draftAnswer(ctx, env, question) {
       (_m, noun, between, w) =>
         `${noun}${between} ${/ier$/i.test(w) ? 'thicker' : 'thick'}`,
     )
-    .replace(/\bless (?:big|large)\b/gi, 'smaller')
-    .replace(/\bless (?:small|tiny)\b/gi, 'bigger')
-    .replace(/\bless dark\b/gi, 'lighter')
     // "less roomy", "less padded": tighter; "less cramped": roomier.
     .replace(
       new RegExp(`\\bless (?:${densityWords('roomy')})\\b`, 'gi'),
@@ -7091,15 +6894,7 @@ export function draftAnswer(ctx, env, question) {
       /\bless (?:light|thin|skinny)\b(?= (?:headings?|titles?|text|fonts?|weight)|\s*$)/gi,
       'bolder',
     )
-    .replace(
-      /\b(headings?|titles?|text|fonts?) (?:a bit |slightly )?less (?:light|thin)\b/gi,
-      '$1 bolder',
-    )
     .replace(/\bless heavy\b/gi, 'less bold')
-    .replace(/\bless tight\b/gi, 'wider letter spacing')
-    // "too dark" asks for lighter, "too light" for darker.
-    .replace(/\btoo dark\b(?! mode)/gi, 'lighter')
-    .replace(/\btoo light(?: gray| grey)?\b(?! mode)/gi, 'darker')
     // "no big gaps": less room.
     .replace(
       /\bno (?:big|large|huge) (?:gaps|spaces|spacing)\b/gi,
@@ -7140,11 +6935,6 @@ export function draftAnswer(ctx, env, question) {
       /\bremove\s+(\d+(?:\.\d+)?(?:px|rem|em))\s+(?=from\b)/gi,
       'minus $1 ',
     )
-    // "html.dark .card", "@media (prefers-color-scheme: dark)".
-    .replace(
-      /@media\s*\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)\s*\{/gi,
-      'in $1 mode {',
-    )
     .replace(
       /(?:\bhtml)?\.(dark|light)\s+(?=\.)|\[data-(?:theme|mode)=["']?(dark|light)["']?\]\s*/gi,
       (_, a, b) => `in ${a ?? b} mode `,
@@ -7176,22 +6966,6 @@ export function draftAnswer(ctx, env, question) {
     .replace(/\bnot (?:pure |true |full )?white\b/gi, '#fafafa')
     // "dropdown shadow": the dropdown's menu, the part that floats.
     .replace(/\bdropdowns? (?=shadows?|elevation)/gi, 'dropdown-menu ')
-    // "½rem": a fraction is a number.
-    // A lone "½" with no unit after it is a share of now ("card padding
-    // ½"), never 0.5px.
-    .replace(
-      /(\d*)(?:½|1\u20442)(?!\s*(?:rem|px|em|%|x\b|×|times\b))/g,
-      (_, n) => (n ? `${n}½` : ' half '),
-    )
-    .replace(/(\d*)(?:½|1\u20442)/g, (_, n) => `${n ? Number(n) + 0.5 : '0.5'}`)
-    .replace(
-      /(\d*)(?:¼|1\u20444)/g,
-      (_, n) => `${n ? Number(n) + 0.25 : '0.25'}`,
-    )
-    .replace(
-      /(\d*)(?:¾|3\u20444)/g,
-      (_, n) => `${n ? Number(n) + 0.75 : '0.75'}`,
-    )
     // "radius sm", "setRadius(4)": the corner rungs and a number.
     .replace(/\bset-?radius\s*\(\s*(\d+(?:\.\d+)?)\s*\)/gi, 'corners $1px')
     .replace(
@@ -7228,11 +7002,7 @@ export function draftAnswer(ctx, env, question) {
       /\.btn-(primary|secondary|ghost|destructive|danger)\b/g,
       (_, v) => `${v === 'danger' ? 'destructive' : v} button `,
     )
-    // Markup and comment text are not part of the ask.
-    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
-    .replace(/<\/?[a-z][^>]*>/gi, ' ')
     .replace(/\*\/[\s\S]*?\/\*/g, ' ')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(
       /(?<=\bfont(?:[ -]family)?\s*:?\s*)'((?:[^'\\]|\\.){2,40})'|["\u201c]([^"\u201d\n]{2,40})["\u201d]/gi,
       (m, a, b, off, all) => {
@@ -7254,15 +7024,7 @@ export function draftAnswer(ctx, env, question) {
         return ` qq${quoted.length - 1}qq `;
       },
     )
-    // Each line of a list is its own ask: a "no" on one line never reaches
-    // the next.
-    .replace(/^[ \t]*(?:[-*\u2022\u25e6]|\d+[.)])[ \t]+/gm, '')
     .replace(/\s*[\r\n]+\s*/g, ' ; ')
-    // "1) square corners 2) no shadows": a marker is a break, never a
-    // value. "N)" is a marker anywhere; "N." only at the start or after a
-    // break, so "radius 8. Shadows off." keeps its 8.
-    .replace(/(^|\s)\d{1,2}\)(?=\s)/g, ' ; ')
-    .replace(/(^|;)\s*\d{1,2}\.(?=\s)/g, ' ; ')
     // "primary=#7c3aed radius=10": each key=value pair is its own ask.
     .replace(/\s+(?=[a-z][\w-]*\s*=\s*\S)/gi, ' ; ')
     .replace(/\p{Cc}/gu, ' ')
@@ -7275,10 +7037,8 @@ export function draftAnswer(ctx, env, question) {
     .replace(/\bNaN/g, 'nan')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[{}"`]/g, ' ')
-    .replace(/(?<=[a-z])\.(?=[a-z])/gi, ' ')
     .replace(/(?<![\w-])\.(?=[a-z])/gi, ' ')
     .replace(/\s*=\s*/g, ' ')
-    .replace(/\bon\s*:\s*/g, 'on ')
     // Near-white and near-black are their own colors.
     // ("off-white" is a color word; a typed value said with it wins.)
     .replace(/\boff[- ]?white\b/gi, (m, _at, whole) =>
@@ -7286,7 +7046,6 @@ export function draftAnswer(ctx, env, question) {
         ? ' '
         : '#faf8f3',
     )
-    .replace(/\boff[- ]?black\b/gi, '#111111')
     // "match the header color to the sidebar": the first part is the one to
     // change.
     .replace(
@@ -7299,17 +7058,8 @@ export function draftAnswer(ctx, env, question) {
       /\b(?:no|not) more than\s+|\b(?:a )?max(?:imum)? of\s+/g,
       'at most ',
     )
-    .replace(
-      /\b(?:no|not) less than\s+|\b(?:a )?min(?:imum)? of\s+/g,
-      'at least ',
-    )
     // Numbers written as words are numbers.
     .replace(NUMBER_WORDS_RE, m => numberWord(m))
-    // "less black", "not so white": a direction away from that color.
-    .replace(
-      /\b(?:slightly |a bit |a little )?(?:less|not so|not as) (black|dark)\b/g,
-      'lighter',
-    )
     .replace(
       /\b(?:slightly |a bit |a little )?(?:less|not so|not as) (white|bright)\b/g,
       'dimmer',
@@ -7318,11 +7068,6 @@ export function draftAnswer(ctx, env, question) {
     .replace(/\b(\d+(?:\.\d+)?)\s+or so\s+(?=px|rem|em|pixels?)/g, '$1 ')
     // "0.5 rem", "14 px": a number and its unit are one length.
     .replace(/\b(\d+(?:\.\d+)?)\s+(px|rem|em|pt|vh|vw|ch)\b/gi, '$1$2')
-    // Typography words for the properties they name.
-    .replace(
-      /\btabular (numbers|numerals|figures|nums)\b/g,
-      'font-variant-numeric: tabular-nums',
-    )
     .replace(
       /\bbalance (?:the )?(?:(\w+) )?(?:line breaks|lines|wrapping)\b/g,
       '$1 text-wrap: balance',
@@ -7365,11 +7110,6 @@ export function draftAnswer(ctx, env, question) {
     )
     .toLowerCase()
     .replace(/[\u2018\u2019]/g, "'")
-    // CSS property names read as their words.
-    .replace(
-      /\b(letter|line|font)-(spacing|height|size|weight|family)\b/g,
-      '$1 $2',
-    )
     // "12 pixels", "8 px" are lengths.
     .replace(/\b(\d+(?:\.\d+)?)\s*(?:pixels?|px)\b/g, '$1px')
     // A drop shadow is a shadow, not a "drop".
@@ -7393,11 +7133,6 @@ export function draftAnswer(ctx, env, question) {
     .replace(
       /(\bfont[- ]family\s*:?\s*[^,;]+?)\s*,\s*(?=(?:serif|sans-serif|monospace|system-ui|cursive|ui-monospace|ui-sans-serif|ui-serif)\b)/g,
       '$1\u2e34 ',
-    )
-    // "rounder? or maybe not. actually yes": the ask stands.
-    .replace(
-      /[?.!]?\s*\b(?:or )?maybe not\b[.?!,]*\s*(?:actually|ok(?:ay)?|no wait)?,?\s*(?:yes|do it)\b[.!]*/g,
-      '. ',
     )
     // "the gray text fails contrast": gray text is the secondary text,
     // when no color is typed for it.
@@ -7445,7 +7180,6 @@ export function draftAnswer(ctx, env, question) {
   q = q
     // "bordes redondeados": rounded edges are corners.
     .replace(/\bborders?\s+rounded\b/g, 'rounded corners')
-    .replace(/\bbutton-s\b/g, 'buttons')
     .replace(/[a-z]+/g, w => {
       const fixed = corrected(w, lex.vocab);
       return fixed;
@@ -7457,8 +7191,6 @@ export function draftAnswer(ctx, env, question) {
     )
     // Tailwind classes: "border-2" is 2px, "rounded-full" a pill.
     .replace(/\bborder-(\d)\b/g, 'border width $1px')
-    .replace(/\brounded-full\b/g, 'pill corners')
-    .replace(/\brounded-none\b/g, 'square corners')
     // "1e3px" is 1000px.
     .replace(
       /\b(\d+(?:\.\d+)?)e([+-]?\d+)(px|rem|em)\b/gi,
@@ -7491,21 +7223,6 @@ export function draftAnswer(ctx, env, question) {
     .replace(
       /\s*,?\s*\bbut\s+(?=(?:(?:a )?(?:bit|little|touch|lot)\s+|slightly\s+|much\s+|\d{1,2}\s?%\s+)?(?:lighter|darker|brighter|paler|deeper|warmer|cooler)\s*(?:$|[,;.!]))/gi,
       ' ',
-    )
-    // "cards, buttons or inputs": a comma list of parts ending in "or" names
-    // every one of them, as the "and" list does.
-    .replace(
-      /((?:\b[a-z][a-z-]*\s*,\s*)+)([a-z][a-z-]*),?\s+or\s+([a-z][a-z-]*)\b/gi,
-      (m, head, b, last) =>
-        [
-          ...String(head)
-            .split(/\s*,\s*/)
-            .filter(Boolean),
-          b,
-          last,
-        ].every(w => lex.parts.some(([re]) => re.test(` ${w} `)))
-          ? `${head}${b} and ${last}`
-          : m,
     )
     // "as well as" is "and"; "compared to", "relative to", "versus" compare.
     .replace(/\bas well as\b/gi, 'and')
@@ -7571,13 +7288,6 @@ export function draftAnswer(ctx, env, question) {
         .concat(rest ? [rest] : [])
         .join(' and ');
     })
-    .replace(
-      new RegExp(
-        `\\b${REMOVAL_LEAD} ([a-z]+(?: [a-z]+)?) and ${REMOVAL_LEAD} ([a-z]+(?: [a-z]+)?) (?:on|from|for) (?:the |my |all )?([a-z][a-z-]*s?)\\b`,
-        'gi',
-      ),
-      'no $1 on $3 and no $2 on $3',
-    )
     // "no shadow and rounder corners on cards", "without shadows and
     // rounder corners on cards": the removal is on that part too (never the
     // whole theme); the second ask stays as it is.
@@ -7611,10 +7321,6 @@ export function draftAnswer(ctx, env, question) {
       /\b(rounder|sharper|bigger|smaller|bolder|darker|lighter|taller|wider|roomier) ([a-z]+?)(s?) without (shadows?|borders?|outlines?)\b/gi,
       '$1 $2$3 and no $4 on $2$3',
     )
-    .replace(
-      /\b([a-z]+?)(s?) (rounder|sharper|bigger|smaller|bolder|darker|lighter|taller|wider|roomier) without (shadows?|borders?|outlines?)\b/gi,
-      '$1$2 $3 and no $4 on $1$2',
-    )
     // "more padding everywhere except dialogs": everything, but dialogs.
     .replace(
       /\beverywhere(?=\s+(?:except|but|besides|save)\b)/gi,
@@ -7642,8 +7348,6 @@ export function draftAnswer(ctx, env, question) {
           : (list[0] ?? `heading level ${hi}`);
       },
     )
-    // "h2 to h4", "h2-h4": heading levels 2 to 4.
-    .replace(/\bh([1-6])\s*(?:-|–|to|through)\s*h([1-6])\b/gi, 'headings $1-$2')
     .replace(
       /\b(?:compared (?:to|with)|relative to|versus|vs\.?)\s+/gi,
       'than ',
@@ -7702,16 +7406,6 @@ export function draftAnswer(ctx, env, question) {
         const roomy = /** @type {readonly string[]} */ (DENSITY.roomy);
         return `make ${part} ${OTHER[a] ?? (roomy.includes(a) ? 'tighter' : 'roomier')}`;
       },
-    )
-    // "remove the padding and border from cards": two removals.
-    .replace(
-      /\b(remove|drop|get rid of) (?:the )?(\w+) and (?:the )?(\w+) (?:from|on) (?:the |my )?([a-z][a-z -]*)/gi,
-      'no $2 on $4 and no $3 on $4',
-    )
-    // "black on secondary buttons": a color on a variant is its text.
-    .replace(
-      /\b(black|white|#[0-9a-f]{3,8}|red|blue|green|gray|grey) on (?:the )?(primary|secondary|ghost|destructive) buttons?\b/gi,
-      '$1 text on $2 buttons',
     )
     // "inputs with errors", "inputs that have an error": the error status.
     .replace(
@@ -7798,7 +7492,6 @@ export function draftAnswer(ctx, env, question) {
       /\b(apart from|other than|excluding|but not (on|in|for)|but not)\b/g,
       'except',
     )
-    .replace(/\s+/g, ' ')
     .trim();
   // "cramped on mobile": the editor has no media conditions; the rest of
   // the ask is answered, with a note.
@@ -7807,7 +7500,7 @@ export function draftAnswer(ctx, env, question) {
     'g',
   );
   const media = MEDIA_RE.test(q);
-  if (media) q = q.replace(MEDIA_RE, ' ').replace(/\s+/g, ' ').trim();
+  if (media) q = q.replace(MEDIA_RE, ' ').trim();
   // Two colors of the whole theme joined by "and" before one way ("the
   // accent and danger darker", "--color-accent and --color-danger
   // darker"): each takes that way, as two parts joined by "and" do.
@@ -9259,7 +8952,6 @@ export function draftAnswer(ctx, env, question) {
             ),
             ' ',
           )
-          .replace(/\s+/g, ' ')
           .trim();
         const again = clausesOf(text, lex.parts, {
           known: knownWord,
@@ -9343,10 +9035,7 @@ export function draftAnswer(ctx, env, question) {
     c.quoted = [...c.text.matchAll(/qq(\d+)qq/g)].map(
       m => quoted[Number(m[1])],
     );
-    c.text = c.text
-      .replace(/\s*qq\d+qq\s*/g, ' font ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    c.text = c.text.replace(/\s*qq\d+qq\s*/g, ' font ').trim();
     if (c.quoted.length && !c.aspects.includes('family'))
       c.aspects.push('family');
   }
@@ -9964,8 +9653,7 @@ export function draftAnswer(ctx, env, question) {
       const named = holderWord.word
         .toLowerCase()
         .replace(/^(?:the|a|an|my)\s+/, '')
-        .replace(/(?:'s|s'|s)$/, '')
-        .replace(/\s+/g, '-');
+        .replace(/(?:'s|s'|s)$/, '');
       const members = [
         ...(FAMILIES[holder] ?? [holder]),
         ...(named !== holder && keys.includes(named) ? [named] : []),
@@ -10279,8 +9967,7 @@ export function draftAnswer(ctx, env, question) {
       // dropdown": dropdown-menu-item.)
       const placeWord = holderWord.word
         .toLowerCase()
-        .replace(/^(?:the|a|an|my)\s+/, '')
-        .replace(/(?:'s|s'|s)$/, '');
+        .replace(/^(?:the|a|an|my)\s+/, '');
       // (A group drawn in a place, "the inputs in cards", is as plain as
       // one part: every input, so it is kept to the place too.)
       const specific =
@@ -11185,7 +10872,6 @@ export function draftAnswer(ctx, env, question) {
     const c = clauses[i];
     const rest = c.text
       .replace(/#[0-9a-f]+|\b(?:rgba?|hsla?|oklch)\([^)]*\)/g, '')
-      .replace(/\b(the|a|an|it|its|is|like|please|pls|thanks|ok)\b/g, '')
       .trim();
     if (c.colors.length && !rest && !c.parts.length && !c.aspects.length) {
       clauses[i - 1].colors = [...c.colors, ...clauses[i - 1].colors];
@@ -11815,7 +11501,6 @@ export function draftAnswer(ctx, env, question) {
               /\b(?:make|set|turn|change|please|only|and|a bit|slightly|much|darker|lighter|brighter|dimmer|bolder|softer|stronger|deeper|paler)\b/g,
               ' ',
             )
-            .replace(/\s+/g, ' ')
             .trim();
       if (subject) {
         c.text = `${subject} ${c.text}`;
@@ -12837,15 +12522,10 @@ export function draftAnswer(ctx, env, question) {
         c.mode === 'dark'
           ? `light-dark(${light}, transparent)`
           : `light-dark(transparent, ${dark})`;
-      const v = now
-        .replace(
-          /light-dark\(\s*([^,()]+(?:\([^()]*\))?)\s*,\s*([^()]+(?:\([^()]*\))?)\s*\)/gi,
-          (_m, l, d) => half(l.trim(), d.trim()),
-        )
-        .replace(
-          /(^|[\s,])((?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\([^()]*\)))(?=[\s,]|$)/gi,
-          (_m, pre, col) => `${pre}${half(col, col)}`,
-        );
+      const v = now.replace(
+        /light-dark\(\s*([^,()]+(?:\([^()]*\))?)\s*,\s*([^()]+(?:\([^()]*\))?)\s*\)/gi,
+        (_m, l, d) => half(l.trim(), d.trim()),
+      );
       return held({...st, value: v});
     };
     /**
@@ -14540,9 +14220,6 @@ export function draftAnswer(ctx, env, question) {
     if (/[{}]|--[a-z]|^set\s/.test(t)) return null;
     const body = t
       .replace(POLITE, '')
-      .replace(/^(?:i want|we want|let'?s)\s+/, '')
-      .replace(VERB, '')
-      .replace(/^(?:nudge|undo|revert|reset|restore)\b/, '')
       .trim()
       .replace(/^(?:the|my|our|a|an|all(?: the)?|every|each)\s+/, '');
     /** @type {string[]} */
@@ -15741,7 +15418,7 @@ export function draftAnswer(ctx, env, question) {
               if (
                 x.when &&
                 new RegExp(
-                  `\\b${String(x.when.split(':')[1]).replace(/^sm$/, 'small').replace(/^lg$/, 'large')}\\b`,
+                  `\\b${String(x.when.split(':')[1]).replace(/^sm$/, 'small')}\\b`,
                 ).test(seg)
               )
                 itemModes.set(`${x.on}|${x.when}`, /** @type {any} */ (mode));
@@ -19436,15 +19113,10 @@ export function draftAnswer(ctx, env, question) {
   function inMode(value, mode) {
     let v = String(value);
     for (let i = 0; i < 6; i++) {
-      const next = v
-        .replace(
-          /var\(\s*(--[a-z0-9-]+)\s*(?:,\s*([^()]*))?\)/gi,
-          (_m, t, fb) => String(current(t, mode) || fb || ''),
-        )
-        .replace(
-          /light-dark\(\s*((?:[^(),]|\([^()]*\))+)\s*,\s*((?:[^(),]|\([^()]*\))+)\s*\)/gi,
-          (_m, a, b) => (mode === 'dark' ? b : a),
-        );
+      const next = v.replace(
+        /var\(\s*(--[a-z0-9-]+)\s*(?:,\s*([^()]*))?\)/gi,
+        (_m, t, fb) => String(current(t, mode) || fb || ''),
+      );
       if (next === v) break;
       v = next;
     }
@@ -27229,7 +26901,6 @@ export function draftAnswer(ctx, env, question) {
           /\b(support|supports|add|enable|want|need|needs|give|turn on|make|it|the|a|an|my|our|this|theme|app|site|please|to|also|too|with|have|has|i|we|only|both|mode|modes|by|default|defaults|always|switch|go|use|just|be|is|should|set|no|without)\b/g,
           ' ',
         )
-        .replace(/[^a-z]+/g, ' ')
         .trim();
     // "the app opens in dark mode by default": the mode the app shows
     // first is set where it renders the theme; the theme keeps both.
@@ -27316,7 +26987,6 @@ export function draftAnswer(ctx, env, question) {
         /\b(support|supports|add|enable|want|need|needs|give|turn on|make|it|the|a|an|my|our|this|theme|app|site|please|to|also|too|with|have|has|i|we|only|both|mode|modes)\b/g,
         ' ',
       )
-      .replace(/[^a-z]+/g, ' ')
       .trim();
     // ("light and dark", "both modes": the two modes asked for together.)
     if (
@@ -29126,7 +28796,7 @@ export function draftAnswer(ctx, env, question) {
       named0
         ? followAsk.replace(
             /\b(them|it|those|these)\b/i,
-            `${named0} ${asked === 'border-radius' ? 'corners' : asked.replace(/-color$/, '').replace('-', ' ')}`,
+            `${named0} ${asked === 'border-radius' ? 'corners' : asked.replace(/-color$/, '')}`,
           )
         : followAsk,
     );
@@ -29306,11 +28976,6 @@ export function draftAnswer(ctx, env, question) {
         )
         .replace(/var\(\s*(--[a-z0-9-]+)\s*\)/g, (_m, tok) =>
           String(partNow(tok, mode) ?? _m),
-        )
-        // (Each light-dark() color as the mode asked shows it.)
-        .replace(
-          /light-dark\(((?:[^(),]|\([^()]*\))*),\s*((?:[^(),]|\([^()]*\))*)\)/g,
-          (_m, light, dark) => (mode === 'dark' ? dark : light).trim(),
         );
       const drawn = splitTop(read, ',').filter(
         layer =>

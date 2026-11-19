@@ -11,6 +11,8 @@ import {
   VISIBLE_STEP,
 } from './filledStatePaint';
 import {composite, contrastRatio, parseConcreteColor} from './statusColor';
+import {defineTheme} from './defineTheme';
+import {generateThemeRules} from './generateThemeRules';
 
 const rgb = (hex: string) => parseConcreteColor(hex)!;
 
@@ -98,6 +100,32 @@ describe('filledStatePaint', () => {
     );
     expect(paints['--_button-primary-hover']).not.toContain('var(');
     expect(paints['--_button-primary-pressed']).not.toContain('var(');
+  });
+
+  it('measures the label a theme generates for its error fill', () => {
+    // A theme that sets only its error fill gets a generated label for it.
+    // The paint is measured on that label, not on Core's default.
+    const theme = defineTheme({
+      name: 'error-only',
+      tokens: {'--color-error': '#E04040'},
+    });
+    const css = generateThemeRules(theme).join('\n');
+    const label = /--color-on-error: (light-dark\([^;]+\)|[^;]+);/.exec(
+      css,
+    )?.[1];
+    expect(label).toBeDefined();
+    const paints = Object.fromEntries(
+      deriveFilledStatePaints({
+        '--color-error': '#E04040',
+        '--color-on-error': label!,
+      }),
+    );
+    for (const name of [
+      '--_button-destructive-hover',
+      '--_button-destructive-pressed',
+    ]) {
+      expect(css).toContain(`${name}: ${paints[name]};`);
+    }
   });
 
   it("measures a theme's own button rule fill and label", () => {

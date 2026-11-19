@@ -75,8 +75,24 @@ const asTokens = map =>
 
 /** One half of a `light-dark()` value. */
 const half = (value, mode) => {
-  const m = /^light-dark\((.*), (.*)\)$/.exec(String(value));
-  return m ? m[mode === 'light' ? 1 : 2] : String(value);
+  const text = String(value);
+  const m = /^light-dark\((.*)\)$/.exec(text);
+  if (!m) {
+    return text;
+  }
+  // Split at the top-level comma, so a half such as rgba(...) stays whole.
+  let depth = 0;
+  for (let i = 0; i < m[1].length; i++) {
+    const c = m[1][i];
+    if (c === '(') {
+      depth++;
+    } else if (c === ')') {
+      depth--;
+    } else if (c === ',' && depth === 0) {
+      return (mode === 'light' ? m[1].slice(0, i) : m[1].slice(i + 1)).trim();
+    }
+  }
+  return text;
 };
 
 function measurements() {

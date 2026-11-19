@@ -2,7 +2,8 @@
 
 /**
  * @file filledStatePaint.ts
- * @input A theme's portable and local token maps
+ * @input A theme's portable and local token maps, its generated status roles,
+ *   and its `button` rules
  * @output The hover and pressed paint of each filled Button variant, per mode,
  *   as private `--_button-<variant>-<state>` values: the shared overlay where
  *   it keeps the label at 4.5:1, else a tint that does and shows
@@ -32,7 +33,6 @@ export const FILLED_VARIANTS = {
 
 export type FilledVariant = keyof typeof FILLED_VARIANTS;
 
-/** The private variable that holds a variant's paint for a state. */
 export function filledStatePaintVar(
   variant: FilledVariant,
   state: 'hover' | 'pressed',
@@ -207,7 +207,7 @@ function paintsFor(
   return out;
 }
 
-/** A button rule's own fill and label per filled variant, as tokens to read. */
+/** A theme's `button` rules, keyed `base` and `variant:<name>`. */
 export type ButtonRules = Record<string, Record<string, unknown> | undefined>;
 
 function ruleTokens(rules: ButtonRules | undefined): Record<string, string> {
@@ -236,6 +236,8 @@ const MEASURED = new Set([
   '--color-background-body',
   '--color-overlay-hover',
   '--color-overlay-pressed',
+  '--color-on-dark',
+  '--color-on-light',
   ...Object.values(FILLED_VARIANTS).flatMap(({fill, label}) => [fill, label]),
 ]);
 

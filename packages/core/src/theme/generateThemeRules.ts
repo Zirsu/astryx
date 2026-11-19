@@ -985,7 +985,7 @@ export function generateThemeRules(
     // Each filled Button variant's hover and pressed paint, measured on this
     // theme's own fill and label (filledStatePaint.ts).
     ...deriveFilledStatePaints(
-      theme.tokens,
+      {...Object.fromEntries(rootAliases), ...theme.tokens},
       theme.localTokens,
       withoutUnsetComponents(theme.components)?.button,
     ),

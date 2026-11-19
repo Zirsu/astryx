@@ -99,9 +99,9 @@ function tintToward(
 }
 
 /**
- * Hover and press go the same way: away from the label when both show that
- * way, else toward it. A state neither way serves takes a strong tint away
- * from the label, which keeps it readable.
+ * Hover and press go the same way where they can: away from the label when
+ * both show that way, else toward it. A state neither way serves takes a
+ * strong tint away from the label, which keeps it readable.
  */
 function paintsAlong(
   fill: RGBA,
@@ -138,27 +138,28 @@ function paintsAlong(
 }
 
 /**
- * Whether the shared hover and pressed overlay keep the label at its floor on
- * this fill: over the fill, and over a theme's own hover fill, since a mouse
- * press is also a hover. A fill it keeps readable keeps the shared overlay.
+ * Whether the shared hover and pressed overlay each keep the label at its
+ * floor on this fill: over the fill, and over a theme's own hover fill, since
+ * a mouse press is also a hover. A state it keeps readable keeps it.
  */
 function sharedOverlayReads(
   resolved: Record<string, string>,
   fill: RGBA,
   label: RGBA,
   hoverFill: RGBA,
-): boolean {
+): Record<'hover' | 'pressed', boolean> {
   const floor = Math.min(TEXT_RATIO, contrastRatio(label, fill));
   const hover = parseConcreteColor(resolved['--color-overlay-hover']);
   const pressed = parseConcreteColor(resolved['--color-overlay-pressed']);
-  if (hover === null || pressed === null) {
-    return true;
-  }
-  return [
-    composite(hover, hoverFill),
-    composite(pressed, fill),
-    composite(pressed, hoverFill),
-  ].every(over => contrastRatio(label, over) + 1e-9 >= floor);
+  const readsOver = (paint: RGBA | null, unders: RGBA[]) =>
+    paint === null ||
+    unders.every(
+      under => contrastRatio(label, composite(paint, under)) + 1e-9 >= floor,
+    );
+  return {
+    hover: readsOver(hover, [hoverFill]),
+    pressed: readsOver(pressed, [fill, hoverFill]),
+  };
 }
 
 function opaque(color: RGBA | null, under: RGBA | null): RGBA | null {
@@ -195,16 +196,23 @@ function paintsFor(
       parseConcreteColor(resolved[RULE_LABEL(variant)] ?? resolved[label]),
       f,
     );
+    const states = ['hover', 'pressed'] as const;
     if (f === null || l === null) {
+      // A colour that cannot be measured keeps the shared overlay.
+      for (const state of states) {
+        out[filledStatePaintVar(variant as FilledVariant, state)] = null;
+      }
       continue;
     }
     const hover = parseConcreteColor(resolved[RULE_HOVER_FILL(variant)]);
     const hoverFill = hover ? composite(hover, f) : f;
-    const paints = sharedOverlayReads(resolved, f, l, hoverFill)
-      ? {hover: null, pressed: null}
-      : paintsAlong(f, l, hoverFill);
-    for (const state of ['hover', 'pressed'] as const) {
-      out[filledStatePaintVar(variant as FilledVariant, state)] = paints[state];
+    const reads = sharedOverlayReads(resolved, f, l, hoverFill);
+    const paints =
+      reads.hover && reads.pressed ? null : paintsAlong(f, l, hoverFill);
+    for (const state of states) {
+      out[filledStatePaintVar(variant as FilledVariant, state)] = reads[state]
+        ? null
+        : (paints?.[state] ?? null);
     }
   }
   return out;
@@ -244,6 +252,13 @@ const MEASURED = new Set([
   ...Object.values(FILLED_VARIANTS).flatMap(({fill, label}) => [fill, label]),
 ]);
 
+/** Whether a token map writes a colour a filled variant's paint reads. */
+export function readsFilledStatePaint(
+  tokens: Record<string, unknown>,
+): boolean {
+  return Object.keys(tokens).some(token => MEASURED.has(token));
+}
+
 /**
  * The filled variants' paints for a theme that sets a colour they read, as
  * `[variable, light-dark(...)]` entries, measured on the fill and label the
@@ -256,10 +271,7 @@ export function deriveFilledStatePaints(
   buttonRules?: ButtonRules,
 ): [string, string][] {
   const own = ruleTokens(buttonRules);
-  if (
-    !Object.keys(tokens).some(token => MEASURED.has(token)) &&
-    !Object.keys(own).length
-  ) {
+  if (!readsFilledStatePaint(tokens) && !Object.keys(own).length) {
     return [];
   }
   return entriesFrom(resolveModes({...localTokens, ...tokens, ...own}));
@@ -280,7 +292,12 @@ function entriesFrom(
 ): [string, string][] {
   const order = ['light', 'dark'] as Mode[];
   const modes = order.map(mode => paintsFor(resolved[mode]));
-  return Object.keys(modes[0]).flatMap(name => {
+  const names = Object.keys(FILLED_VARIANTS).flatMap(variant =>
+    (['hover', 'pressed'] as const).map(state =>
+      filledStatePaintVar(variant as FilledVariant, state),
+    ),
+  );
+  return names.flatMap(name => {
     const state = name.endsWith('-pressed') ? 'pressed' : 'hover';
     const [light, dark] = modes.map((m, i) => {
       const paint = m[name];

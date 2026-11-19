@@ -12,7 +12,7 @@ import {
 } from './filledStatePaint';
 import {composite, contrastRatio, parseConcreteColor} from './statusColor';
 import {defineTheme} from './defineTheme';
-import {generateThemeRules} from './generateThemeRules';
+import {generateAdaptationCSS, generateThemeRules} from './generateThemeRules';
 
 const rgb = (hex: string) => parseConcreteColor(hex)!;
 
@@ -162,6 +162,65 @@ describe('filledStatePaint', () => {
         contrastRatio(label, composite(paint, fill)),
       ).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('replaces only the state the shared overlay drops under 4.5:1', () => {
+    // White text on #767676 (4.54:1) under a darkening hover and a lightening
+    // press: the hover reads, so only the press is replaced.
+    const paints = Object.fromEntries(
+      deriveFilledStatePaints({
+        '--color-accent': '#767676',
+        '--color-on-accent': '#ffffff',
+        '--color-overlay-hover': '#00000026',
+        '--color-overlay-pressed': '#FFFFFF40',
+      }),
+    );
+    expect(paints['--_button-primary-hover']).toBe(
+      'light-dark(#00000026, #00000026)',
+    );
+    expect(paints['--_button-primary-pressed']).not.toContain('#FFFFFF40');
+  });
+
+  it('keeps the shared overlay for a fill it cannot measure', () => {
+    const paints = Object.fromEntries(
+      deriveFilledStatePaints({
+        '--color-accent': 'oklch(50% 0.2 250)',
+        '--color-overlay-hover': '#FFFFFF26',
+        '--color-overlay-pressed': '#FFFFFF40',
+      }),
+    );
+    expect(paints['--_button-primary-hover']).toBe(
+      'light-dark(#FFFFFF26, #FFFFFF26)',
+    );
+    expect(paints['--_button-primary-pressed']).toBe(
+      'light-dark(#FFFFFF40, #FFFFFF40)',
+    );
+  });
+
+  it('measures again in an adaptation that re-points a colour it reads', () => {
+    const theme = defineTheme({
+      name: 'stronger-overlay',
+      tokens: {'--color-accent': '#767676', '--color-on-accent': '#ffffff'},
+      adaptations: {
+        rules: [
+          {
+            when: {contrast: 'more'},
+            value: {
+              tokens: {
+                '--color-overlay-hover': '#FFFFFF40',
+                '--color-overlay-pressed': '#FFFFFF60',
+              },
+            },
+          },
+        ],
+      },
+    });
+    const {prose, component} = generateAdaptationCSS(theme);
+    const adaptation = `${prose}\n${component}`;
+    expect(adaptation).toContain('--_button-primary-hover');
+    expect(adaptation).not.toMatch(
+      /--_button-primary-hover: light-dark\(#FFFFFF40/,
+    );
   });
 
   it('writes nothing for a theme that sets no colour it reads', () => {

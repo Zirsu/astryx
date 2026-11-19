@@ -101,7 +101,8 @@ fills directly: `--color-info` `['#0074e2', '#6d9cfe']`, `--color-success`
 `['#c9303a', '#ff705d']`, the colours its Badges have always shown. Accent
 variants of ProgressBar, StatusDot, and Stepper indicators paint Neutral's
 accent, and Banner and the pale destructive Button use the portable overlay
-and neutral roles; Neutral adds no component override for any of them. Every new mapping needs exact-head theme review and
+and neutral roles, except where the overlay drops the destructive label under
+4.5:1 (its dark-mode press), where Button FR15's readable tint applies; Neutral adds no component override for any of them. Every new mapping needs exact-head theme review and
 rendered light/dark evidence; shared color alone is not enough.
 
 Neutral's selected fill, `--color-accent-muted`, is `neutral.light[85]` /

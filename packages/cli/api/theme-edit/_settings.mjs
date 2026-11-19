@@ -8167,6 +8167,78 @@ export function compileTheme(ctx, data, base) {
       ],
     };
   barReach(ctx, theme, data);
+  // A focus ring is drawn on what lies under the part it rings. Inside a
+  // part the theme fills (a colored top bar), the theme's ring color can be
+  // that fill itself, and keyboard focus would show nothing there. Such a
+  // part points the focus ring color of what it holds at a color that reads
+  // on its fill at 3:1: its own text color first, else white or black. A
+  // focus ring color the theme sets on the part stays as set.
+  for (const s of data.settings) {
+    if (
+      s.source !== 'property' ||
+      !/^background(-color)?$/.test(kebab(s.thing)) ||
+      s.state ||
+      s.when
+    )
+      continue;
+    for (const target of partsOf(ctx, s)) {
+      if (!(ctx.C.MAP[target]?.contains ?? []).length) continue;
+      if (
+        data.settings.some(
+          y =>
+            y.thing === '--focus-outline-color' &&
+            y.on &&
+            partsOf(ctx, y).includes(target),
+        )
+      )
+        continue;
+      for (const m of s.mode
+        ? [/** @type {'light' | 'dark'} */ (s.mode)]
+        : /** @type {const} */ (['light', 'dark'])) {
+        const fillRef = /^var\(\s*(--[\w-]+)\s*\)$/.exec(
+          String(s.value).trim(),
+        )?.[1];
+        const fill = fillRef
+          ? shown(fillRef, m)
+          : (() => {
+              const c = parseColor(String(s.value).trim());
+              return c && alphaOf(String(s.value)) >= 1 ? hex(c) : null;
+            })();
+        const ring = shown('--focus-outline-color', m);
+        if (!fill || !ring) continue;
+        const rgbOf = (/** @type {string} */ x) =>
+          /** @type {[number, number, number]} */ (parseColor(x));
+        if (ratio(rgbOf(ring), rgbOf(fill)) >= 3) continue;
+        // The part's own text color in that mode, as the theme sets it.
+        const ownText = data.settings
+          .filter(
+            y =>
+              (y.thing === 'color' || y.thing === '--color-text-primary') &&
+              !y.state &&
+              !y.when &&
+              (!y.mode || y.mode === m) &&
+              y.on != null &&
+              partsOf(ctx, y).includes(target),
+          )
+          .map(y => {
+            const c = parseColor(String(y.value).trim());
+            return c ? hex(c) : null;
+          })
+          .find(Boolean);
+        const picked =
+          [ownText, '#ffffff', '#000000'].find(
+            c => c && ratio(rgbOf(c), rgbOf(fill)) >= 3,
+          ) ?? null;
+        if (!picked) continue;
+        modeBlock({...s, state: undefined, when: undefined}, target, m)[
+          '--focus-outline-color'
+        ] = picked;
+        (ctx.compileNotes ??= []).push(
+          `${target} in ${m}: the focus ring of what it holds is ${picked}, so keyboard focus reads on its ${fill} fill (the theme's ring color, ${ring}, does not)`,
+        );
+      }
+    }
+  }
   // A longhand set after a shorthand that covers it is the one in effect,
   // as the result says. The build merges these blocks over the base
   // theme's, and a key the base holds keeps the base's (earlier) place, so

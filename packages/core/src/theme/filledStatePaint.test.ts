@@ -55,14 +55,15 @@ describe('filledStatePaint', () => {
     }
   });
 
-  it('darkens a near-white fill under dark text, as a dark-mode primary is', () => {
-    // Neutral's dark primary: a near-white fill with near-black text. White
-    // overlays cannot show on it, so the state paint darkens it.
+  it('tints a near-white fill under dark text toward the label, as a dark-mode primary is', () => {
+    // Neutral's dark primary: a near-white fill with near-black text. A tint
+    // away from the label cannot show on it, so the paint tints toward the
+    // label, which darkens it.
     const fill = rgb('#ededed');
     const label = rgb('#111111');
     for (const state of ['hover', 'pressed'] as const) {
       const paint = statePaintFor(fill, label, state)!;
-      expect(paint).toMatchObject({r: 0, g: 0, b: 0});
+      expect(paint).toMatchObject({r: 17, g: 17, b: 17});
       const over = composite(paint, fill);
       expect(colorStep(over, fill)).toBeGreaterThan(VISIBLE_STEP);
       expect(contrastRatio(label, over)).toBeGreaterThanOrEqual(4.5);

@@ -16,15 +16,38 @@
  * green and blue move by more than 24 in total; a press moves twice as far.
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
 import {FIRST_PARTY_THEMES} from './lib/theme-contrast.mjs';
 
-const CORE_DIST = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../packages/core/dist/theme',
-);
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CORE_DIST = path.join(ROOT, 'packages/core/dist/theme');
+const BUTTON_SOURCE = path.join(ROOT, 'packages/core/src/Button/Button.tsx');
+
+/**
+ * The overlay paint each Button variant declares in Button.tsx's `variants`
+ * styles, by variant and state, as the variable name it reads; undefined when
+ * the variant declares none.
+ */
+function declaredPaints() {
+  const source = fs.readFileSync(BUTTON_SOURCE, 'utf8');
+  const start = source.indexOf('const variants = stylex.create({');
+  const block = source.slice(start, source.indexOf('\n});', start));
+  const out = {};
+  for (const m of block.matchAll(/^  (\w+): \{\n([\s\S]*?)^  \},/gm)) {
+    const [, variant, body] = m;
+    out[variant] = {};
+    for (const state of ['hover', 'pressed']) {
+      const d = new RegExp(
+        `\\[colorVars\\['--color-overlay-${state}'\\] as string\\]:\\s*filledStatePaintVars\\['([^']+)'\\]`,
+      ).exec(body);
+      out[variant][state] = d?.[1];
+    }
+  }
+  return out;
+}
 const {
   FILLED_VARIANTS,
   VISIBLE_STEP,
@@ -126,6 +149,19 @@ function measurements() {
 
 describe('filled button states', () => {
   const rows = measurements();
+
+  it("paint each filled variant's hover and press with its own derived paint", () => {
+    const declared = declaredPaints();
+    const wrong = [];
+    for (const variant of Object.keys(FILLED_VARIANTS))
+      for (const state of ['hover', 'pressed']) {
+        const want = `--_button-${variant}-${state}`;
+        const got = declared[variant]?.[state];
+        if (got !== want)
+          wrong.push(`${variant} ${state}: ${got ?? 'no overlay paint'}`);
+      }
+    expect(wrong).toEqual([]);
+  });
 
   it('keep the label at 4.5:1 at rest, hovered and pressed', () => {
     expect(

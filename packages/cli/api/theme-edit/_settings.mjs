@@ -94,6 +94,7 @@ import {
   CARD_LIKE,
   SHOWCASE_GROUPS,
   COLOR_PROP_PARTS,
+  onlyMeans,
 } from './_tables.mjs';
 import {TOP_BAR_COMPONENTS} from './_catalog.mjs';
 import {
@@ -1708,8 +1709,8 @@ export function settingsProblem(
       return `${s.thing} has mode ${s.mode}, but a dial is the same in light and dark, so set takes no --mode for it`;
     if (s.only != null && s.only !== true)
       return `${s.thing} has only ${JSON.stringify(s.only)}, not true or false`;
-    if (s.only === true && !onlyFits(s))
-      return `${describe({...s, only: undefined, value: '?'}).replace(' = ?', '')} has only, which is for one member of a group styled alike (${AUTO_SPREAD.join(', ')})`;
+    if (s.only === true && !onlyReads(s))
+      return `${describe({...s, only: undefined, value: '?'}).replace(' = ?', '')} has only, which is for one member of a group, not a group itself`;
     const key = keyOf(s);
     // The command that changes or removes a setting listed twice keeps one
     // value, or none, so it fixes the list. An entry with a twin is named
@@ -2325,6 +2326,19 @@ function readEntryWords(data, early = /** @type {string[]} */ ([])) {
       if (read) s.only = true;
       else delete s.only;
     } else if (s.only === false) delete s.only;
+    // An `only` on a part styled on its own (an editor that took --only
+    // there saved it): kept as saved, and built as without it, which is
+    // what it means there; said once.
+    if (
+      s.only === true &&
+      typeof s.on === 'string' &&
+      typeof s.thing === 'string' &&
+      onlyMeans(s.on) === 'own' &&
+      !onlyFits(s)
+    )
+      notes.push(
+        `${describe({...s, only: undefined, value: '?'}).replace(' = ?', '')} was saved with only, which changes nothing there (${s.on} is styled on its own already; only ${AUTO_SPREAD.join(' and ')} spread to their group), so it is built as without it`,
+      );
     if (!['dial', 'token', 'property'].includes(s.source)) {
       const typed = typeof s.source === 'string' ? s.source.trim() : '';
       const read = typed
@@ -2387,7 +2401,7 @@ export function entryDamage(s) {
   if (s.mode != null && s.mode !== 'light' && s.mode !== 'dark') return 'mode';
   // A dial is the same in light and dark: a mode on it means nothing.
   if (s.mode != null && s.source === 'dial') return 'mode';
-  if (s.only != null && (s.only !== true || !onlyFits(s))) return 'only';
+  if (s.only != null && (s.only !== true || !onlyReads(s))) return 'only';
   return null;
 }
 
@@ -2400,7 +2414,11 @@ export function entryDamage(s) {
  */
 export function onlyFits(s, map = null) {
   const fam = typeof s.on === 'string' ? familyOf(s.on) : null;
-  if (fam && !FAMILIES[s.on] && AUTO_SPREAD.includes(/** @type {string} */ (fam)))
+  if (
+    fam &&
+    !FAMILIES[s.on] &&
+    AUTO_SPREAD.includes(/** @type {string} */ (fam))
+  )
     return true;
   // A height or vertical padding on a bar: --only keeps it off the row the
   // bar holds (barReach). Read without the part map (a saved entry), any
@@ -2412,6 +2430,18 @@ export function onlyFits(s, map = null) {
     typeof s.on === 'string' &&
     (map == null || barRows(map, s.on).length === 1)
   );
+}
+
+/**
+ * Whether a saved `only` reads, by the rule `set --only` follows (onlyFits):
+ * on a part where it does something, it is kept; on a part styled on its
+ * own, set saves the change without it, so a saved one there (as another
+ * editor saved it) is read as without it, and said; only on a group
+ * itself, or with no part, does it mean nothing at all.
+ * @param {any} s
+ */
+function onlyReads(s) {
+  return typeof s.on === 'string' && onlyMeans(s.on) !== 'group';
 }
 
 /**
@@ -8168,8 +8198,7 @@ function barReach(ctx, theme, data) {
       // A bar of a fixed height holds its row at that height (its items
       // center in it, and anything taller shows past both edges alike); a
       // bar with a least height gives its row that least height.
-      const key =
-        (b.height ?? b.blockSize) === height ? 'height' : 'minHeight';
+      const key = (b.height ?? b.blockSize) === height ? 'height' : 'minHeight';
       rb[key] = sides.length
         ? `calc(${height} - ${sides.join(' - ')})`
         : String(height);
@@ -13974,8 +14003,7 @@ function readSelfSized(ctx, settings, part, size) {
   // (A setting reaches this part where the build puts it: on the part, on
   // a group holding it, or on another member without `--only`, which set
   // spreads to the group; partsOf is that one rule.)
-  const reaches = (/** @type {Setting} */ x) =>
-    partsOf(ctx, x).includes(part);
+  const reaches = (/** @type {Setting} */ x) => partsOf(ctx, x).includes(part);
   /** @param {unknown} v */
   const px = v => {
     const m = /^\s*(\d*\.?\d+)px\s*$/.exec(String(v));
@@ -14000,14 +14028,7 @@ function readSelfSized(ctx, settings, part, size) {
     const latest = (/** @type {(x: Setting) => boolean} */ ok) =>
       [...settings]
         .reverse()
-        .find(
-          x =>
-            x.thing === k &&
-            reaches(x) &&
-            !x.state &&
-            !x.mode &&
-            ok(x),
-        );
+        .find(x => x.thing === k && reaches(x) && !x.state && !x.mode && ok(x));
     const st =
       (size != null ? latest(x => x.when === `size:${size}`) : undefined) ??
       latest(x => !x.when);

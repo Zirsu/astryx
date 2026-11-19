@@ -1,12 +1,12 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
 /**
- * @file `--only` means one thing to `set` and to the settings reader (one
- * rule, onlyMeans): every `only` set writes, the theme opens with again;
- * set saves a change on a part styled on its own without it; and a saved
- * one there (as
- * another editor saved it) is read and built as without it, named in one
- * note, never a refusal of the theme.
+ * @file `--only` means one thing to `set` and to the settings reader: every
+ * `only` set writes, the theme opens with again; set saves a change on a
+ * part styled on its own without it; a saved one there (as another editor
+ * saved it) is read and built as without it, named in one note, never a
+ * refusal of the theme; and a saved one that keeps a setting off the
+ * part's family is kept as written.
  */
 
 import * as fs from 'node:fs';
@@ -177,8 +177,7 @@ describe('--only, as set writes it and the reader reads it', () => {
           thing: 'color',
           value: '#ffffff',
           source: 'property',
-          on: 'pagination-item',
-          state: 'selected',
+          on: 'badge',
           mode: 'light',
           only: true,
         },
@@ -186,13 +185,36 @@ describe('--only, as set writes it and the reader reads it', () => {
           thing: 'color',
           value: '#111111',
           source: 'property',
-          on: 'pagination-item',
-          state: 'selected',
+          on: 'badge',
           mode: 'light',
         },
       ]);
       const r = await themeEditShow('n', {cwd});
       expect(notes(r)).toMatch(/the earlier one is left out/);
+    },
+    T,
+  );
+
+  it(
+    'a saved only that keeps a setting off its family is kept as written',
+    async () => {
+      write([
+        {
+          thing: 'background-image',
+          value: 'linear-gradient(#ffffff, #e6e6e6)',
+          source: 'property',
+          on: 'toggle-button',
+          only: true,
+        },
+      ]);
+      const r = await themeEditShow('n', {cwd});
+      expect(notes(r)).not.toMatch(/was saved with only/);
+      await themeEditSet('n', 'corners', '4px', {cwd});
+      expect(read().settings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({on: 'toggle-button', only: true}),
+        ]),
+      );
     },
     T,
   );

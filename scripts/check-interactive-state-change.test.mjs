@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
-import {FIRST_PARTY_THEMES} from './lib/theme-contrast.mjs';
+import {FIRST_PARTY_THEMES, splitArgs} from './lib/theme-contrast.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CORE_DIST = path.join(ROOT, 'packages/core/dist/theme');
@@ -75,24 +75,13 @@ const asTokens = map =>
 
 /** One half of a `light-dark()` value. */
 const half = (value, mode) => {
-  const text = String(value);
-  const m = /^light-dark\((.*)\)$/.exec(text);
-  if (!m) {
+  const text = String(value).trim();
+  if (!text.startsWith('light-dark(')) {
     return text;
   }
-  // Split at the top-level comma, so a half such as rgba(...) stays whole.
-  let depth = 0;
-  for (let i = 0; i < m[1].length; i++) {
-    const c = m[1][i];
-    if (c === '(') {
-      depth++;
-    } else if (c === ')') {
-      depth--;
-    } else if (c === ',' && depth === 0) {
-      return (mode === 'light' ? m[1].slice(0, i) : m[1].slice(i + 1)).trim();
-    }
-  }
-  return text;
+  return splitArgs(text.slice('light-dark('.length, -1))[
+    mode === 'light' ? 0 : 1
+  ];
 };
 
 function measurements() {

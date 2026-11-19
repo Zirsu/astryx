@@ -150,6 +150,20 @@ describe('filledStatePaint', () => {
     );
   });
 
+  it('keeps the label readable where no tint both shows and reads', () => {
+    // A black fill under a mid-grey label (4.62:1): a tint toward the label
+    // that shows drops it under 4.5:1, and black cannot darken. The paint
+    // keeps the label readable instead.
+    const fill = rgb('#000000');
+    const label = rgb('#767676');
+    for (const state of ['hover', 'pressed'] as const) {
+      const paint = statePaintFor(fill, label, state)!;
+      expect(
+        contrastRatio(label, composite(paint, fill)),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('writes nothing for a theme that sets no colour it reads', () => {
     expect(deriveFilledStatePaints({'--radius-element': '4px'})).toEqual([]);
   });

@@ -100,7 +100,8 @@ function tintToward(
 
 /**
  * Hover and press go the same way: away from the label when both show that
- * way, else toward it; a state neither way serves is null.
+ * way, else toward it. A state neither way serves takes a strong tint away
+ * from the label, which keeps it readable.
  */
 function paintsAlong(
   fill: RGBA,
@@ -128,9 +129,11 @@ function paintsAlong(
   if (both) {
     return both;
   }
+  // Where no tint both shows and keeps the floor, readability wins: the tint
+  // away from the label only raises its contrast.
   return {
-    hover: ways[0].hover ?? ways[1].hover,
-    pressed: ways[0].pressed ?? ways[1].pressed,
+    hover: ways[0].hover ?? ways[1].hover ?? {...away, a: MAX_ALPHA / 2},
+    pressed: ways[0].pressed ?? ways[1].pressed ?? {...away, a: MAX_ALPHA},
   };
 }
 

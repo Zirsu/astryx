@@ -18,7 +18,14 @@ import {
   parseColor,
   ratio,
 } from './_color.mjs';
-import {OVERRIDES, OWNER_WORDS} from './_part-words.mjs';
+import {
+  EDGE_PLACE,
+  FULL_WIDTH,
+  OVERRIDES,
+  edgePlace,
+  ownReaders,
+  ownSubParts,
+} from './_part-words.mjs';
 import {
   DESIGN,
   DENSITY,
@@ -431,7 +438,6 @@ const HUES = wordTable(
     mauve: '#b784a7',
   }),
 );
-
 /**
  * The palette names among the hues (terracotta, sage, slate…): read when
  * said whole, never a word a typo is corrected to ("state" is no slate).
@@ -2089,7 +2095,7 @@ const singular = w =>
       ? w.slice(0, -1)
       : w;
 
-/** @type {WeakMap<object, {parts: Array<[RegExp, PartRef]>, vocab: string[], ownWord: RegExp, ownAgain: RegExp, bodyIs: RegExp}>} */
+/** @type {WeakMap<object, {parts: Array<[RegExp, PartRef]>, vocab: string[], ownWord: RegExp, ownAgain: RegExp, bodyIs: RegExp, pieceAt: RegExp}>} */
 const lexicons = new WeakMap();
 
 /**
@@ -2161,55 +2167,7 @@ export function partLexicon(ctx) {
   // one of its words. A sub-part Core does not have ("card header") is the
   // whole part, said in the answer.
   const keys = new Set(project.target.keys());
-  /** @type {Array<[RegExp, PartRef]>} */
-  const subParts = [];
-  for (const key of keys) {
-    if (key.includes('-')) continue;
-    // "dialog close icon / button", "drawer header title": those parts.
-    for (const [phrase, part] of [
-      ['close (?:icon|button|x)', `${key}-header-close-icon`],
-      ['header title', `${key}-header-title-block`],
-    ])
-      if (keys.has(part))
-        subParts.push([
-          new RegExp(`\\b${key}s?(?:'s)?\\s+${phrase}s?\\b`),
-          {on: part},
-        ]);
-    // "dialog title bar", "drawer header bar": the bar is its header.
-    if (keys.has(`${key}-header`))
-      subParts.push([
-        new RegExp(`\\b${key}s?(?:'s)?\\s+(?:title|header) ?bars?\\b`),
-        {on: `${key}-header`},
-      ]);
-    for (const sub of ['header', 'footer', 'title']) {
-      const real =
-        sub === 'title' && keys.has(`${key}-header-title-block`)
-          ? `${key}-header-title-block`
-          : keys.has(`${key}-${sub}`)
-            ? `${key}-${sub}`
-            : null;
-      // A phrase an override reads whole ("table header") keeps it.
-      const phrase = `${key} ${sub}`;
-      if (OVERRIDES.some(([re]) => re.exec(phrase)?.[0] === phrase)) continue;
-      subParts.push([
-        new RegExp(`\\b${key}s?[\\s-]${sub}s?\\b(?! ?bars?\\b)`),
-        real ? {on: real} : {on: key, missing: `${key} ${sub}`},
-      ]);
-    }
-  }
-  // "menu header", "modal footer": a header said after an owner word that
-  // names no catalog part of that name is that owner part's, said missing.
-  for (const w of OWNER_WORDS.split('|')) {
-    const owner = keys.has(w)
-      ? null
-      : OVERRIDES.find(([re]) => re.test(w))?.[1].on;
-    if (owner)
-      for (const el of ['header', 'footer', 'title bar'])
-        subParts.push([
-          new RegExp(`\\b${w}s?[\\s-]${el.replace(' ', ' ?')}s?\\b`),
-          {on: owner, missing: `${w} ${el}`},
-        ]);
-  }
+  const subParts = ownSubParts(keys);
   // A part's own piece said after a name of the part ("the empty state
   // icon", "the popover arrow", "sheet titles", "the alert title", "the
   // select chevron"): the catalog part for it, else the part with the piece
@@ -2348,32 +2306,10 @@ export function partLexicon(ctx) {
   const pieceEntries = phrases
     .filter(([, p]) => !p.missing && keys.has(p.on))
     .flatMap(([re, p]) => piecesOf(re.source, p.on, p.on.replace(/-/g, ' ')));
-  // A part named, then "its header" (or footer, title bar) before any
-  // clause break or other part is the part's; "the header" again in that
-  // sentence is the same one; a part's body with no part of its own ("the
-  // dialog body") is the part.
-  const owners = [
-    ...new Set([
-      ...[...keys].filter(k => !k.includes('-')),
-      ...OWNER_WORDS.split('|'),
-    ]),
-  ];
-  const o = owners.join('|');
   const lex = {
     parts: [...subParts, ...pieceEntries, ...phrases],
     vocab,
-    ownWord: new RegExp(
-      `(\\b(${o})s?\\b(?:(?!\\b(?:and|but|then|${o})s?\\b)[^,;.])*?)\\bits (header|footer|title ?bar)\\b`,
-      'g',
-    ),
-    ownAgain: new RegExp(
-      `(\\b(${o}) (header|footer|title ?bar)\\b[^;.]*?)\\bthe \\3\\b`,
-      'g',
-    ),
-    bodyIs: new RegExp(
-      `\\b(${owners.filter(k => !keys.has(`${k}-body`)).join('|')})(?:'s)? body\\b`,
-      'g',
-    ),
+    ...ownReaders(keys),
   };
   lexicons.set(project, lex);
   return lex;
@@ -4564,7 +4500,8 @@ export function draftAnswer(ctx, env, question) {
     (_m, sep, at) => (at > 0 ? ", don't change " : `${sep}don't change `),
   );
   // Every list names each of its items, before any reader splits at a
-  // comma.
+  // comma, and a container's body is the container.
+  question = question.replace(lex.bodyIs, '$1');
   question = namedLists(question, lex.parts, (word, on) =>
     (FAMILIES[on] ?? [on]).some(m =>
       (C.variantValues(m)?.variant ?? []).includes(word),
@@ -5801,21 +5738,10 @@ export function draftAnswer(ctx, env, question) {
         return kind && kind === bKind ? 'use ' : m;
       },
     )
-    .replace(lex.ownWord, (m, head, owner, part) => `${head}${owner} ${part}`)
-    .replace(lex.ownAgain, (m, head, o, part) => `${head}the ${o} ${part}`)
-    .replace(lex.bodyIs, '$1')
-    // "at the top edge of the dialog" says where the part sits, unless
-    // the sentence draws something there ("a red border along the top edge
-    // of the card").
-    .replace(
-      /\s*\b(?:at|along|across) the (?:top|bottom|left|right) edge of (?:the |its )?[a-z][\w-]*(?: (?:header|footer|title ?bar)\b)?/g,
-      (m, at, all) =>
-        /\b(?:borders?|lines?|rules?|strokes?|outlines?|shadows?|dividers?)\b/.test(
-          all.slice(all.lastIndexOf(';', at) + 1).split(/[;.](?:\s|$)/)[0],
-        )
-          ? m
-          : '',
-    )
+    .replace(lex.ownWord, (m, owner, part) => `${owner} ${part}`)
+    .replace(lex.ownAgain, (m, o, part) => `the ${o} ${part}`)
+    .replace(lex.pieceAt, (m, piece, owner) => `${owner} ${piece}`)
+    .replace(EDGE_PLACE, (m, at, all) => edgePlace(m, at, all, lex.parts))
     // "bg #fff text #000": a new color after a color starts a new ask.
     .replace(
       /(#[0-9a-f]{3,8}|\))\s+(?!(?:to|into|and|or|vs|than|then)\b)(?=[a-z][\w-]*\s*:?\s*(?:#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|oklch)\())/g,
@@ -20167,6 +20093,19 @@ export function draftAnswer(ctx, env, question) {
                     : 'min-inline-size',
               ) ??
               null;
+            // "full width" fills what holds the part: no cap of its own.
+            if (FULL_WIDTH.test(c.text))
+              return {
+                text: `the width${where}: the full width of what holds it`,
+                options: [
+                  [
+                    set('width', '100%', f),
+                    ...(widthNow('max-width') == null
+                      ? []
+                      : [set('max-width', 'none', f)]),
+                  ],
+                ],
+              };
             const wProp = ['width', 'max-width', 'min-width'].find(
               k =>
                 widthNow(k) != null &&
@@ -20217,16 +20156,6 @@ export function draftAnswer(ctx, env, question) {
             return {
               text: `${on} has no width of its own to scale (it takes the width its content and container give it); give a width, such as max-width 480px`,
               options: [],
-            };
-          // "full width", "spans the whole width": the part fills its
-          // container, never a cap.
-          if (
-            !c.lengths[0] &&
-            /\b(full[- ]width|(?:full|whole|entire) width)\b/.test(c.text)
-          )
-            return {
-              text: `the width${where}: the full width of what holds it`,
-              options: [[set('width', '100%', f)]],
             };
           const w =
             c.lengths[0] ??

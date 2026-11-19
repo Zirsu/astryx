@@ -1,15 +1,17 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 
 /**
- * @file `editor how`: "its header" is the header of the part just named,
- * a container's body is the container, a dialog's title bar is its header,
- * and a part said to span the full width fills what holds it.
+ * @file `editor how`: "its header" is the header of the nearest container
+ * named in its clause, a piece placed on a container's edge is that
+ * container's, a container's body is the container, a dialog's title bar
+ * is its header, and a part said to span the full width fills what holds
+ * it.
  *
  * @position api/theme-edit — tests
  */
 
 import {afterAll, beforeAll, expect, it, vi} from 'vitest';
-import {themeEditHow, themeEditNew} from './theme-edit.mjs';
+import {themeEditHow, themeEditNew, themeEditSet} from './theme-edit.mjs';
 import {
   makeLinkedFixture,
   removeLinkedFixture,
@@ -143,6 +145,267 @@ it(
     );
     expect(sets).toEqual(['padding 0px --on dropdown-menu']);
     expect(texts.join(' ')).toMatch(/no menu header part of its own/);
+  },
+  T,
+);
+
+it(
+  "binds 'its header' past a part said inside the owner, and reads a modal as the dialog",
+  async test => {
+    needsBases(test);
+    const button = (
+      await answer('a button in a dialog with no padding around its header')
+    ).sets;
+    expect(button).toContain('padding 0px --on dialog-header');
+    expect(button.some(c => /--on button\b/.test(c))).toBe(false);
+    const link = (
+      await answer('a link in the drawer with a navy background on its header')
+    ).sets;
+    expect(link).toContain("background-color '#1e3a8a' --on drawer-header");
+    expect(link.some(c => /--on link\b|--color-text-accent/.test(c))).toBe(
+      false,
+    );
+    const modal = (await answer('modal with a navy background on its header'))
+      .sets;
+    expect(modal).toContain("background-color '#1e3a8a' --on dialog-header");
+    expect(modal.some(c => /app-shell-header/.test(c))).toBe(false);
+    const body = (await answer('the modal body background #f5f5f5')).sets;
+    expect(body.some(c => /--color-background-body/.test(c))).toBe(false);
+    expect(body.some(c => /#f5f5f5.* --on dialog\b/.test(c))).toBe(true);
+  },
+  T,
+);
+
+it(
+  "binds 'its header' to the container past other words, and keeps an edge's own sentence",
+  async test => {
+    needsBases(test);
+    const close = (await answer('a dialog with a close button in its header'))
+      .sets;
+    expect(close.some(c => /--on (?:button|app-shell-header)\b/.test(c))).toBe(
+      false,
+    );
+    const bold = (await answer('a dialog with bold text in its header')).sets;
+    expect(bold.length).toBeGreaterThan(0);
+    expect(
+      bold.every(c => /--on dialog-header(?:-title-block)?$/.test(c)),
+    ).toBe(true);
+    const both = (await answer('make the dialog and its header navy')).sets;
+    expect(both.some(c => /--on dialog-header\b/.test(c))).toBe(true);
+    expect(both.some(c => /app-shell-header/.test(c))).toBe(false);
+    expect(
+      (await answer('a dialog with 1.5px padding around its header')).sets,
+    ).toContain('padding 1.5px --on dialog-header');
+    expect(
+      (
+        await answer(
+          'make the card red. a red border along the top edge of the card',
+        )
+      ).sets,
+    ).toContain("border-top '1px solid #dc2626' --on card");
+    expect(
+      (
+        await answer(
+          'a red border on cards. the title bar sits at the top edge of the dialog',
+        )
+      ).sets.some(c => /--on dialog\b/.test(c)),
+    ).toBe(false);
+  },
+  T,
+);
+
+it(
+  'fills what holds a part said full width, lifting a width cap the theme set',
+  async test => {
+    needsBases(test);
+    await themeEditNew('capped', {cwd, like: 'neutral'});
+    await themeEditSet('capped', 'max-width', '600px', {cwd, on: 'dialog'});
+    const {data} = await themeEditHow('the dialog full width', {
+      cwd,
+      theme: 'capped',
+    });
+    const sets = (data.results ?? [])
+      .flatMap(r => r.commands)
+      .filter(c => / editor set /.test(c))
+      .map(c => c.replace(/^.* editor set \S+ /, ''));
+    expect(sets).toEqual(
+      expect.arrayContaining([
+        "width '100%' --on dialog",
+        'max-width none --on dialog',
+      ]),
+    );
+    expect(sets.some(c => /750px/.test(c))).toBe(false);
+  },
+  T,
+);
+
+it(
+  'keeps an edge that names its part, reads a decimal as no sentence end, and says a card title bar missing',
+  async test => {
+    needsBases(test);
+    expect(
+      (await answer('padding 24px along the left edge of the card')).sets,
+    ).toContain('padding-left 24px --on card');
+    expect(
+      (await answer('a 4px blue accent bar along the left edge of the card'))
+        .sets,
+    ).toContain("border-left '4px solid var(--color-accent)' --on card");
+    expect(
+      (await answer('a navy stripe across the top edge of the dialog')).sets,
+    ).toContain("border-top '1px solid #1e3a8a' --on dialog");
+    const again = (
+      await answer('the dialog header with 1.5px padding and the header navy')
+    ).sets;
+    expect(again).toContain("background-color '#1e3a8a' --on dialog-header");
+    expect(again.some(c => /app-shell-header/.test(c))).toBe(false);
+    const card = await answer('a card with a navy background on its title bar');
+    expect(card.sets.some(c => /app-shell-header/.test(c))).toBe(false);
+    expect(card.texts.join(' ')).toMatch(/no card title bar part of its own/);
+  },
+  T,
+);
+
+it(
+  'keeps the side of an edge when the part is named first, and binds every "the header" said again',
+  async test => {
+    needsBases(test);
+    expect(
+      (await answer('a card with padding 24px along the left edge of the card'))
+        .sets,
+    ).toContain('padding-left 24px --on card');
+    expect(
+      (
+        await answer(
+          'a card with a 4px blue accent bar along the left edge of the card',
+        )
+      ).sets,
+    ).toContain("border-left '4px solid var(--color-accent)' --on card");
+    const again = (
+      await answer(
+        'dialog with no padding around its header, the header a full-width bar at the top, the header navy',
+      )
+    ).sets;
+    expect(again).toContain("background-color '#1e3a8a' --on dialog-header");
+    expect(again.some(c => /app-shell-header/.test(c))).toBe(false);
+  },
+  T,
+);
+
+it(
+  "reads a piece placed on a container's edge as that container's, keeps a body's text as its text, and lists bodies",
+  async test => {
+    needsBases(test);
+    const bar = (
+      await answer(
+        'the title bar runs along the top edge of the dialog and is navy',
+      )
+    ).sets;
+    expect(bar).toContain("background-color '#1e3a8a' --on dialog-header");
+    expect(bar.some(c => /app-shell-header/.test(c))).toBe(false);
+    const close = (
+      await answer('the close button sits at the top edge of the dialog, red')
+    ).sets;
+    expect(close.some(c => /--on button\b/.test(c))).toBe(false);
+    expect(close.some(c => /dialog-header-close-icon/.test(c))).toBe(true);
+    expect((await answer('the dialog body text white')).sets).toEqual([
+      "--color-text-primary '#ffffff' --on dialog --mode dark",
+    ]);
+    const list = (await answer('the dialog body and the card body white')).sets;
+    expect(list).toContain(
+      "background-color '#ffffff' --on dialog --mode light",
+    );
+    expect(list.some(c => /--on card\b/.test(c))).toBe(true);
+  },
+  T,
+);
+
+it(
+  'binds every piece joined by "and its", any case, and a piece placed past a decimal',
+  async test => {
+    needsBases(test);
+    const both = (
+      await answer('a dialog with no padding around its header and its footer')
+    ).sets;
+    expect(both).toContain('padding 0px --on dialog-header');
+    expect(both.some(c => /app-shell-header|layout-footer/.test(c))).toBe(
+      false,
+    );
+    expect(
+      (await answer('Dialog body padding 10px')).sets.some(c =>
+        /--color-background-body|--on body\b/.test(c),
+      ),
+    ).toBe(false);
+    for (const q of [
+      'the title bar is placed at the top edge of the dialog and is navy',
+      'the title bar with 1.5px padding sits at the top edge of the dialog, navy',
+    ])
+      expect((await answer(q)).sets.some(c => /app-shell-header/.test(c))).toBe(
+        false,
+      );
+  },
+  T,
+);
+
+it(
+  'keeps the edge of a stripe or an accent bar said with a placing verb',
+  async test => {
+    needsBases(test);
+    expect(
+      (
+        await answer(
+          'the card has a 4px blue accent bar that runs along the left edge of the card',
+        )
+      ).sets.some(c => /^border-left .* --on card$/.test(c)),
+    ).toBe(true);
+    expect(
+      (
+        await answer(
+          'the dialog has a navy stripe that runs across the top edge of the dialog',
+        )
+      ).sets.some(c => /^border-top .* --on dialog$/.test(c)),
+    ).toBe(true);
+  },
+  T,
+);
+
+it(
+  'places only the piece its own placing verb places',
+  async test => {
+    needsBases(test);
+    expect(
+      (
+        await answer(
+          'make the header navy and add a red border that runs along the top edge of the card',
+        )
+      ).sets,
+    ).toContain("background-color '#1e3a8a' --on app-shell-header");
+    expect(
+      (
+        await answer(
+          'a navy footer and a gray stripe that runs across the bottom edge of the dialog',
+        )
+      ).sets.some(c => /--on layout-footer\b/.test(c)),
+    ).toBe(true);
+  },
+  T,
+);
+
+it(
+  'reads a line height or a bar that is a part as nothing drawn',
+  async test => {
+    needsBases(test);
+    expect(
+      (
+        await answer(
+          'the title bar sits at the top edge of the dialog with a 1.5 line height',
+        )
+      ).sets.some(c => /^border/.test(c)),
+    ).toBe(false);
+    expect(
+      (
+        await answer('the tab bar sits at the bottom edge of the drawer')
+      ).sets.some(c => /^border/.test(c)),
+    ).toBe(false);
   },
   T,
 );

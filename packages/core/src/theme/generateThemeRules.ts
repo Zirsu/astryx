@@ -44,7 +44,7 @@ import {
   deriveStatusRoleTokens,
   resolveModes,
 } from './statusRoleDerivation';
-import {deriveFilledStatePaints, type ButtonRules} from './filledStatePaint';
+import {deriveFilledStatePaints} from './filledStatePaint';
 import {cssVar, classPrefix, dataAttrNamespace} from '../naming';
 import {
   analyzeDeclarationValue,
@@ -987,8 +987,7 @@ export function generateThemeRules(
     ...deriveFilledStatePaints(
       theme.tokens,
       theme.localTokens,
-      withoutUnsetComponents(theme.components)?.button as
-        ButtonRules | undefined,
+      withoutUnsetComponents(theme.components)?.button,
     ),
   ]);
   if (tokenRules !== null) {

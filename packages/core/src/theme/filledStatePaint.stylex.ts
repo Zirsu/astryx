@@ -6,7 +6,8 @@
  * @output Private `--_button-<variant>-<state>` variables with Core's values;
  *   a theme that sets a colour they read emits its own (generateThemeRules)
  * @position Read by Button's filled variants. filledStatePaint.test.ts holds
- *   these values to the derivation.
+ *   these values to the derivation. It sits in the theme layer because its
+ *   values are per-mode `light-dark()` pairs.
  */
 
 import * as stylex from '@stylexjs/stylex';

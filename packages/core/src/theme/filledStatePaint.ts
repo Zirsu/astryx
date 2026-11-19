@@ -6,16 +6,8 @@
  * @output The hover and pressed paint of each filled Button variant, per mode,
  *   as private `--_button-<variant>-<state>` values
  * @position Theme generation step beside statusRoleDerivation, called by
- *   generateThemeRules for runtime and static output alike; Core's own values
- *   are precomputed in filledStatePaint.stylex.ts
- *
- * A filled button (primary, secondary, destructive) paints its hover and press
- * as an overlay over its fill. A single overlay colour cannot serve every fill:
- * a darkening tint vanishes on a near-black fill, and a tint toward the label
- * lowers the label's contrast on a fill that only just reaches 4.5:1. So each
- * fill gets its own paint, per mode: a tint away from the label (it only raises
- * the label's contrast) when that moves the fill visibly, else a tint toward
- * the label that keeps 4.5:1, in the smallest amount that is visibly a change.
+ *   generateThemeRules; Core's own values are precomputed in
+ *   filledStatePaint.stylex.ts
  */
 
 import {resolveModes} from './statusRoleDerivation';
@@ -94,9 +86,12 @@ function tintToward(
   for (let alpha = 0.02; alpha <= MAX_ALPHA + 1e-9; alpha += 0.01) {
     const paint = {...target, a: Math.round(alpha * 100) / 100};
     const overs = unders.map(under => composite(paint, under));
-    if (overs.some(over => colorStep(over, fill) <= STEPS[state])) continue;
-    if (overs.some(over => contrastRatio(label, over) + 1e-9 < floor))
+    if (overs.some(over => colorStep(over, fill) <= STEPS[state])) {
+      continue;
+    }
+    if (overs.some(over => contrastRatio(label, over) + 1e-9 < floor)) {
       return null;
+    }
     return paint;
   }
   return null;
@@ -129,7 +124,9 @@ function paintsAlong(
     ),
   }));
   const both = ways.find(w => w.hover !== null && w.pressed !== null);
-  if (both) return both;
+  if (both) {
+    return both;
+  }
   return {
     hover: ways[0].hover ?? ways[1].hover,
     pressed: ways[0].pressed ?? ways[1].pressed,
@@ -137,8 +134,12 @@ function paintsAlong(
 }
 
 function opaque(color: RGBA | null, under: RGBA | null): RGBA | null {
-  if (color === null) return null;
-  if (color.a >= 1) return color;
+  if (color === null) {
+    return null;
+  }
+  if (color.a >= 1) {
+    return color;
+  }
   return under === null ? null : composite(color, under);
 }
 
@@ -166,11 +167,14 @@ function paintsFor(
       parseConcreteColor(resolved[RULE_LABEL(variant)] ?? resolved[label]),
       f,
     );
-    if (f === null || l === null) continue;
+    if (f === null || l === null) {
+      continue;
+    }
     const hover = parseConcreteColor(resolved[RULE_HOVER_FILL(variant)]);
     const paints = paintsAlong(f, l, hover ? composite(hover, f) : f);
-    for (const state of ['hover', 'pressed'] as const)
+    for (const state of ['hover', 'pressed'] as const) {
       out[filledStatePaintVar(variant as FilledVariant, state)] = paints[state];
+    }
   }
   return out;
 }
@@ -184,12 +188,17 @@ function ruleTokens(rules: ButtonRules | undefined): Record<string, string> {
     const rule = {...rules?.base, ...rules?.[`variant:${variant}`]};
     const fill = rule.backgroundColor;
     const label = rule.color;
-    if (typeof fill === 'string')
+    if (typeof fill === 'string') {
       out[RULE_FILL(variant)] = fill === 'transparent' ? '#00000000' : fill;
-    if (typeof label === 'string') out[RULE_LABEL(variant)] = label;
+    }
+    if (typeof label === 'string') {
+      out[RULE_LABEL(variant)] = label;
+    }
     const hover = (rule[':hover'] as Record<string, unknown> | undefined)
       ?.backgroundColor;
-    if (typeof hover === 'string') out[RULE_HOVER_FILL(variant)] = hover;
+    if (typeof hover === 'string') {
+      out[RULE_HOVER_FILL(variant)] = hover;
+    }
   }
   return out;
 }
@@ -215,8 +224,9 @@ export function deriveFilledStatePaints(
   if (
     !Object.keys(tokens).some(token => MEASURED.has(token)) &&
     !Object.keys(own).length
-  )
+  ) {
     return [];
+  }
   return entriesFrom(resolveModes({...localTokens, ...tokens, ...own}));
 }
 
@@ -238,7 +248,7 @@ function entriesFrom(
   return Object.keys(modes[0]).flatMap(name => {
     const state = name.endsWith('-pressed') ? 'pressed' : 'hover';
     const [light, dark] = modes.map(m =>
-      m[name] ? toHex(m[name] as RGBA) : `var(--color-overlay-${state})`,
+      m[name] ? toHex(m[name]) : `var(--color-overlay-${state})`,
     );
     return [[name, `light-dark(${light}, ${dark})`] as [string, string]];
   });

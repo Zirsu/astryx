@@ -315,10 +315,9 @@ const elevationStyles = stylex.create({
 });
 
 /**
- * A filled variant paints its hover and press with its own paint, which keeps
- * its label at 4.5:1 and shows on its fill (filledStatePaint.ts); the page
- * overlay tints one way only and vanishes on some fills. A theme's own button
- * rule for these tokens still wins.
+ * Each filled variant paints hover and press with its own tint
+ * (filledStatePaint.ts). The page overlay tints one way only, so it vanishes
+ * on some fills. A theme's own button rule for these tokens wins.
  *
  * Variant styles using backgroundImage for layered colors
  * Pseudo-classes are nested within properties per StyleX recommendation

@@ -12,8 +12,8 @@
  *
  * A filled variant paints its hover and press with the paint Core derives
  * for its own fill and label; a theme's button rule for the overlay tokens
- * wins. The visible step is the look check's: a pixel changes when its red,
- * green and blue move by more than 24 in total; a press moves twice as far.
+ * wins. A change is visible when the fill's red, green and blue move by more
+ * than 24 in total; a press must move twice as far.
  */
 
 import fs from 'node:fs';

@@ -55,6 +55,20 @@ describe('filledStatePaint', () => {
     }
   });
 
+  it('darkens a near-white fill under dark text, as a dark-mode primary is', () => {
+    // Neutral's dark primary: a near-white fill with near-black text. White
+    // overlays cannot show on it, so the state paint darkens it.
+    const fill = rgb('#ededed');
+    const label = rgb('#111111');
+    for (const state of ['hover', 'pressed'] as const) {
+      const paint = statePaintFor(fill, label, state)!;
+      expect(paint).toMatchObject({r: 0, g: 0, b: 0});
+      const over = composite(paint, fill);
+      expect(colorStep(over, fill)).toBeGreaterThan(VISIBLE_STEP);
+      expect(contrastRatio(label, over)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("measures a theme's own button rule fill and label", () => {
     const tokens = {
       '--color-accent': '#111111',

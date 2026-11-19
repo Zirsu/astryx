@@ -20,6 +20,14 @@ import {
 } from './_color.mjs';
 import {OVERRIDES} from './_part-words.mjs';
 import {
+  BAR_PARTS,
+  TEXT_LOOKS,
+  addRunLooks,
+  barLinksAreNavItems,
+  colorInOtherDraft,
+  weightIn,
+} from './_text-looks.mjs';
+import {
   DESIGN,
   DENSITY,
   DIALS,
@@ -1086,25 +1094,6 @@ function inkAtRatio(ink, grounds, target) {
     if (out && under.every(g => ratio(out, g) >= target)) return moved;
   }
   return null;
-}
-
-/**
- * A font weight written in a clause: a number from 100 to 900, or a weight
- * word ("semibold").
- * @param {{text: string}} c
- */
-function weightIn(c) {
-  const n = /\b([1-9]00)\b(?!\s*(px|ms|%))/.exec(c.text)?.[1];
-  if (n) return n;
-  // "weight 450": any weight from 1 to 1000 written beside the word.
-  const typed =
-    /\bweight\s*:?\s*(\d{1,4})\b(?!\s*(?:px|ms|%|rem|em))/.exec(c.text)?.[1] ??
-    /\b(\d{1,4})\s+(?:font\s+)?weight\b/.exec(c.text)?.[1];
-  if (typed && Number(typed) >= 1 && Number(typed) <= 1000) return typed;
-  const w = /\b(semi-?bold|medium|regular|normal)\b/.exec(c.text)?.[1];
-  return w
-    ? HEADING_WEIGHTS[w === 'normal' ? 'regular' : w.replace('-', '')]
-    : null;
 }
 
 /** Scale a CSS length. @param {string} v @param {number} f */
@@ -2542,11 +2531,7 @@ function aspectsOf(text) {
     ) ||
     (/\b(bigger|larger|smaller)\b/.test(c) &&
       /\b(text|font|headings?|titles?|h[1-6]|body)\b/.test(c)) ||
-    // (A link is text: "11px links" is its text size; "a 1px text shadow"
-    // and "a 2px link underline" are not sizes of the text.)
-    /\b\d+(px|rem) (text|font|labels?|links?|type)\b(?!\s+(?:shadows?|underlines?|outlines?|decorations?)\b)/.test(
-      c,
-    ) ||
+    /\b\d+(px|rem) (text|font|labels?|type)\b/.test(c) ||
     // ("h3 20px", and "the h3 size 20px": a size word between them.)
     /\b(text|font|body|headings?|titles?|labels?|h[1-6])\s+(?:(?:font |text )?size\s+(?:to\s+|of\s+)?)?\d+(\.\d+)?(px|rem|em|pt)\b/.test(
       c,
@@ -2618,10 +2603,9 @@ function aspectsOf(text) {
         x,
       ),
     ) ||
-      // "bold white text", "white bold 11px links", "bold 13px text
-      // #3b5998": a color beside the text, before or after, is its color too.
+      // "bold white text": a color word beside the text is its color too.
       new RegExp(
-        `(?:\\b(?:${Object.keys(HUES).join('|')}|white|black|gr[ae]y)\\b|#[0-9a-f]{3,8}\\b)[^,;.]*\\b(?:text|links?|labels?)\\b|\\b(?:text|links?|labels?)\\s+#[0-9a-f]{3,8}\\b`,
+        `\\b(${Object.keys(HUES).join('|')}|white|black|gr[ae]y|#[0-9a-f]{3,8})\\b[^,;.]*\\btext\\b`,
       ).test(c))
   )
     add('text');
@@ -6633,7 +6617,6 @@ export function draftAnswer(ctx, env, question) {
     }
   // ("badges uppercase bold": two looks of a part's text said together are
   // each an ask of their own, run in turn.)
-  const TEXT_LOOKS = ['case', 'weight', 'italic', 'tracking', 'fontsize'];
   for (const [ci, c] of [...clauses.entries()].reverse()) {
     // ("large bold headings", "bigger, bolder headings": a heading's size
     // word beside its weight is its text size.)
@@ -8591,16 +8574,6 @@ export function draftAnswer(ctx, env, question) {
       if (side && p.on === 'top-nav-item') p.on = 'side-nav-item';
       if (p.on === 'tab' && /\bunderline/.test(c.text)) p.on = 'tab-indicator';
     }
-  // Links said with the top bar ("top bar #3b5998 with white links") are
-  // its nav items, never every link in the app.
-  for (const [k, c] of clauses.entries())
-    if (
-      /^\s*with\s*$/.test(c.joint ?? '') &&
-      clauses[k - 1]?.parts.some(p =>
-        /^(?:app-shell-header|top-nav)$/.test(p.on),
-      )
-    )
-      for (const p of c.parts) if (p.on === 'link') p.on = 'top-nav-item';
   // "table row dividers", "the lines between table rows": the lines a
   // table draws between its rows (its cells' borders), never the Divider
   // part; their color is the row's border color.
@@ -10375,16 +10348,10 @@ export function draftAnswer(ctx, env, question) {
         : (text.match(
             /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\([^)]*\)/g,
           ) ?? []);
-    // (A clause with a color aspect and other looks, "bold 13px #3b5998
-    // text", writes its color in another draft: a draft that writes no
-    // color leaves the color to it.)
-    const colorElsewhere =
-      c.aspects.some(a => ['text', 'background', 'border'].includes(a)) &&
-      !steps.some(x => /colou?r|background|border|fill/.test(x.thing));
     if (
       literals.length &&
       steps.length &&
-      !colorElsewhere &&
+      !colorInOtherDraft(c, steps, Object.keys(HUES), literals) &&
       !steps.some(x => x.verb !== 'set') &&
       !literals.some(l => values.some(v => v.includes(l)))
     )
@@ -11063,6 +11030,10 @@ export function draftAnswer(ctx, env, question) {
       }
     }
   }
+  barLinksAreNavItems(clauses, t =>
+    lex.parts.some(([re, p]) => BAR_PARTS.has(p.on) && re.test(` ${t} `)),
+  );
+  addRunLooks(clauses, Object.keys(HUES));
   for (const c of clauses) {
     clauseNow = c;
     // An element its place has no part of its own for: nothing is written,

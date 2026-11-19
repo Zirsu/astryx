@@ -4,7 +4,8 @@
  * @file filledStatePaint.ts
  * @input A theme's portable and local token maps
  * @output The hover and pressed paint of each filled Button variant, per mode,
- *   as private `--_button-<variant>-<state>` values
+ *   as private `--_button-<variant>-<state>` values: the shared overlay where
+ *   it keeps the label at 4.5:1, else a tint that does and shows
  * @position Theme generation step beside statusRoleDerivation, called by
  *   generateThemeRules; Core's own values are precomputed in
  *   filledStatePaint.stylex.ts
@@ -133,6 +134,30 @@ function paintsAlong(
   };
 }
 
+/**
+ * Whether the shared hover and pressed overlay keep the label at its floor on
+ * this fill: over the fill, and over a theme's own hover fill, since a mouse
+ * press is also a hover. A fill it keeps readable keeps the shared overlay.
+ */
+function sharedOverlayReads(
+  resolved: Record<string, string>,
+  fill: RGBA,
+  label: RGBA,
+  hoverFill: RGBA,
+): boolean {
+  const floor = Math.min(TEXT_RATIO, contrastRatio(label, fill));
+  const hover = parseConcreteColor(resolved['--color-overlay-hover']);
+  const pressed = parseConcreteColor(resolved['--color-overlay-pressed']);
+  if (hover === null || pressed === null) {
+    return true;
+  }
+  return [
+    composite(hover, hoverFill),
+    composite(pressed, fill),
+    composite(pressed, hoverFill),
+  ].every(over => contrastRatio(label, over) + 1e-9 >= floor);
+}
+
 function opaque(color: RGBA | null, under: RGBA | null): RGBA | null {
   if (color === null) {
     return null;
@@ -171,7 +196,10 @@ function paintsFor(
       continue;
     }
     const hover = parseConcreteColor(resolved[RULE_HOVER_FILL(variant)]);
-    const paints = paintsAlong(f, l, hover ? composite(hover, f) : f);
+    const hoverFill = hover ? composite(hover, f) : f;
+    const paints = sharedOverlayReads(resolved, f, l, hoverFill)
+      ? {hover: null, pressed: null}
+      : paintsAlong(f, l, hoverFill);
     for (const state of ['hover', 'pressed'] as const) {
       out[filledStatePaintVar(variant as FilledVariant, state)] = paints[state];
     }
@@ -206,6 +234,8 @@ function ruleTokens(rules: ButtonRules | undefined): Record<string, string> {
 /** The tokens a filled variant's paint reads. */
 const MEASURED = new Set([
   '--color-background-body',
+  '--color-overlay-hover',
+  '--color-overlay-pressed',
   ...Object.values(FILLED_VARIANTS).flatMap(({fill, label}) => [fill, label]),
 ]);
 

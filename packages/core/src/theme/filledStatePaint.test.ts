@@ -70,10 +70,42 @@ describe('filledStatePaint', () => {
     }
   });
 
+  it('keeps the shared overlay on a fill it keeps readable', () => {
+    // A near-black fill under white text reads at well over 4.5:1 under a
+    // lightening overlay, so the button keeps the page's overlay.
+    const paints = Object.fromEntries(
+      deriveFilledStatePaints({
+        '--color-accent': '#111111',
+        '--color-on-accent': '#ffffff',
+        '--color-overlay-hover': '#FFFFFF26',
+        '--color-overlay-pressed': '#FFFFFF40',
+      }),
+    );
+    expect(paints['--_button-primary-hover']).toBe(
+      'light-dark(var(--color-overlay-hover), var(--color-overlay-hover))',
+    );
+  });
+
+  it('replaces the shared overlay where it drops the label under 4.5:1', () => {
+    // White text on #767676 reads at 4.54:1; a lightening overlay drops it.
+    const paints = Object.fromEntries(
+      deriveFilledStatePaints({
+        '--color-accent': '#767676',
+        '--color-on-accent': '#ffffff',
+        '--color-overlay-hover': '#FFFFFF26',
+        '--color-overlay-pressed': '#FFFFFF40',
+      }),
+    );
+    expect(paints['--_button-primary-hover']).not.toContain('var(');
+    expect(paints['--_button-primary-pressed']).not.toContain('var(');
+  });
+
   it("measures a theme's own button rule fill and label", () => {
     const tokens = {
       '--color-accent': '#111111',
       '--color-on-accent': '#ffffff',
+      '--color-overlay-hover': '#FFFFFF26',
+      '--color-overlay-pressed': '#FFFFFF40',
     };
     const plain = Object.fromEntries(deriveFilledStatePaints(tokens));
     const ruled = Object.fromEntries(
@@ -81,7 +113,7 @@ describe('filledStatePaint', () => {
         tokens,
         {},
         {
-          'variant:primary': {backgroundColor: '#0064e0'},
+          'variant:primary': {backgroundColor: '#767676'},
         },
       ),
     );

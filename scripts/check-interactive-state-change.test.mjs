@@ -119,11 +119,17 @@ function measurements() {
           const token = `--color-overlay-${state}`;
           const value = rule[token] ?? paints[`--_button-${variant}-${state}`];
           const raw = half(value, mode);
-          // The shared overlay is main's paint, kept where it reads.
-          const shared = raw.startsWith('var(--color-overlay-');
           const paint = raw.startsWith('var(')
             ? at(raw.slice(4, -1))
             : parseConcreteColor(raw);
+          // The shared overlay is main's paint, kept where it reads.
+          const overlay = at(token);
+          const shared =
+            paint !== null &&
+            overlay !== null &&
+            ['r', 'g', 'b', 'a'].every(
+              c => Math.abs(paint[c] - overlay[c]) < 1e-3,
+            );
           // A mouse press is also a hover; a touch press is not.
           const hovered = composite(at('--zz-hover-fill'), fill);
           const unders =

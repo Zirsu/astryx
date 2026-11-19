@@ -82,7 +82,7 @@ describe('filledStatePaint', () => {
       }),
     );
     expect(paints['--_button-primary-hover']).toBe(
-      'light-dark(var(--color-overlay-hover), var(--color-overlay-hover))',
+      'light-dark(#FFFFFF26, #FFFFFF26)',
     );
   });
 

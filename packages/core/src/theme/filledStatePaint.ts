@@ -266,20 +266,27 @@ export function coreFilledStatePaints(): [string, string][] {
 }
 
 /**
- * The variables as `light-dark()` values. A state no tint serves in a mode
- * keeps the theme's page overlay there.
+ * The variables as `light-dark()` values. A state that keeps the shared
+ * overlay in a mode holds that mode's overlay value, so the Button that sets
+ * its overlay to the variable paints what the page paints.
  */
 function entriesFrom(
   resolved: Record<Mode, Record<string, string>>,
 ): [string, string][] {
-  const modes = (['light', 'dark'] as Mode[]).map(mode =>
-    paintsFor(resolved[mode]),
-  );
+  const order = ['light', 'dark'] as Mode[];
+  const modes = order.map(mode => paintsFor(resolved[mode]));
   return Object.keys(modes[0]).flatMap(name => {
     const state = name.endsWith('-pressed') ? 'pressed' : 'hover';
-    const [light, dark] = modes.map(m =>
-      m[name] ? toHex(m[name]) : `var(--color-overlay-${state})`,
-    );
+    const [light, dark] = modes.map((m, i) => {
+      const paint = m[name];
+      if (paint) {
+        return toHex(paint);
+      }
+      const shared = parseConcreteColor(
+        resolved[order[i]][`--color-overlay-${state}`],
+      );
+      return shared ? toHex(shared) : `var(--color-overlay-${state})`;
+    });
     return [[name, `light-dark(${light}, ${dark})`] as [string, string]];
   });
 }

@@ -525,7 +525,9 @@ function StandaloneBottomSheet({
         : {kind: 'hidden'};
 
   // Popover's sheet may turn Escape off on its own (bottomSheetEscape.ts).
-  const isEscapeAllowed = use(BottomSheetEscapeContext);
+  const escape = use(BottomSheetEscapeContext);
+  const isEscapeAllowed = escape !== false;
+  const isEscapeInScope = typeof escape === 'function' ? escape : null;
   const dismissOnEscape = useCallback(() => {
     if (isOpen && purpose !== 'required' && isEscapeAllowed) {
       onOpenChange(false);
@@ -835,7 +837,8 @@ function StandaloneBottomSheet({
     isPresent: () =>
       isSheetHostPresented(dialogRef.current) &&
       !stackViewRef.current.isCovered &&
-      stackViewRef.current.replacedMotion == null,
+      stackViewRef.current.replacedMotion == null &&
+      (isEscapeInScope == null || isEscapeInScope()),
   });
 
   // The native `cancel` event is a close request the stack never saw a press

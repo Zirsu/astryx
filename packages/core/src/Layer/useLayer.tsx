@@ -507,12 +507,14 @@ interface InternalContextLayerOptions extends ContextLayerOptions {
    */
   onCloseStart?: () => void;
   /**
-   * Watches the open layer for touches outside it that pan; returns the
-   * function that stops watching. A light-dismiss layer is given one by its
-   * owner (usePopover's `watchOutsidePans`). An anchored menu, which closes
-   * as such a pan begins, is given none.
+   * Watches the open layer for pointers outside it; returns the function
+   * that stops watching. The layer starts it as it opens and stops it as it
+   * closes. A light-dismiss layer is given a pan watch by its owner
+   * (usePopover's `watchOutsidePans`), and a non-modal popover its
+   * outside-press watch. An anchored menu, which closes as a pan begins, is
+   * given none.
    */
-  watchesOutsidePans?: (layer: HTMLElement) => () => void;
+  watchesOutside?: (layer: HTMLElement) => () => void;
   /**
    * Called with true when a `show()` that the layer accepted starts to wait
    * for a valid anchor, and with false when that wait ends. The owner reads
@@ -535,6 +537,12 @@ interface InternalContextLayerOptions extends ContextLayerOptions {
    * runtime's read.
    */
   writesEntranceSide?: boolean;
+  /**
+   * The element whose place in the sequential focus order the open layer
+   * takes, passed to `showPopover({source})`. Defaults to the trigger. Return
+   * null for a layer that takes its own DOM place.
+   */
+  getInvoker?: () => HTMLElement | null;
 }
 
 function toCssLength(value: number | string): string {
@@ -1301,8 +1309,10 @@ function useLayerImplementation(
       : false;
   const keepsAnchorClear =
     mode === 'context' ? (options.keepsAnchorClear ?? false) : false;
-  const watchesOutsidePans =
-    mode === 'context' ? options.watchesOutsidePans : undefined;
+  const watchesOutside =
+    mode === 'context' ? options.watchesOutside : undefined;
+  // Read by the layer's ref, which stays stable across renders.
+  const watchesOutsideRef = useCommittedRef(watchesOutside);
   const writesEntranceSide =
     mode === 'context' ? (options.writesEntranceSide ?? false) : false;
   const onCloseStart = mode === 'context' ? options.onCloseStart : undefined;
@@ -1312,6 +1322,9 @@ function useLayerImplementation(
     mode === 'context' && options.waitsForAnchor === true,
   );
   const onCloseStartRef = useCommittedRef(onCloseStart);
+  const getInvokerRef = useCommittedRef(
+    mode === 'context' ? options.getInvoker : undefined,
+  );
   const id = useId();
   const anchorId = `--astryx-layer-${id.replace(/:/g, '')}`;
 
@@ -1428,11 +1441,12 @@ function useLayerImplementation(
   } | null>(null);
   const forgetDismissalRef = useRef<(() => void) | null>(null);
 
-  // Stops the watch for pans outside the open layer (`watchesOutsidePans`).
-  const stopOutsidePanWatchRef = useRef<(() => void) | null>(null);
-  const stopOutsidePanWatch = useCallback(() => {
-    stopOutsidePanWatchRef.current?.();
-    stopOutsidePanWatchRef.current = null;
+  // Stops the owner's watch for pointers outside the open layer
+  // (`watchesOutside`).
+  const stopOutsideWatchRef = useRef<(() => void) | null>(null);
+  const stopOutsideWatch = useCallback(() => {
+    stopOutsideWatchRef.current?.();
+    stopOutsideWatchRef.current = null;
   }, []);
 
   const wasJustDismissed = useCallback(() => {
@@ -1448,54 +1462,61 @@ function useLayerImplementation(
    * refusal outside such a hide, reaches the caller: a replay runs outside
    * the hide, so one that fails is not caught here.
    */
-  const showPopoverElement = useCallback((popover: HTMLElement): boolean => {
-    // Finding infra-4: the Popover API is unsupported on Safari <17 and
-    // Firefox <125. On those browsers `showPopover` does not exist, so fall
-    // back to plain visibility instead of throwing.
-    if (typeof popover.showPopover === 'function') {
-      const doc = popover.ownerDocument;
-      const duringBrowserHide = isBrowserHideInFlight(doc);
-      try {
-        runPopoverOperation(doc, () => {
-          // The trigger is passed as the popover's invoker `source`: a layer
-          // hosted away from its trigger then still takes its sequential
-          // focus order (and its popover nesting) from the trigger rather
-          // than from its own DOM position. Browsers without the option
-          // ignore it. `source` is declared as an `HTMLElement`. A
-          // caller-rendered icon trigger is an `SVGElement`, whose dictionary
-          // conversion throws before the popover opens. Omitting the option
-          // for it still anchors the layer, because positioning reads the
-          // anchor-name pair, and only gives up the invoker's focus order.
-          // The check asks the trigger's own window: an HTML trigger rendered
-          // into another document (an iframe, a Picture-in-Picture window) is
-          // not an instance of this window's `HTMLElement`, and keeps its
-          // source.
-          const trigger = triggerRef.current;
-          const triggerView = trigger?.ownerDocument.defaultView;
-          popover.showPopover({
-            source:
-              triggerView != null && trigger instanceof triggerView.HTMLElement
-                ? trigger
-                : undefined,
+  const showPopoverElement = useCallback(
+    (popover: HTMLElement): boolean => {
+      // Finding infra-4: the Popover API is unsupported on Safari <17 and
+      // Firefox <125. On those browsers `showPopover` does not exist, so fall
+      // back to plain visibility instead of throwing.
+      if (typeof popover.showPopover === 'function') {
+        const doc = popover.ownerDocument;
+        const duringBrowserHide = isBrowserHideInFlight(doc);
+        try {
+          runPopoverOperation(doc, () => {
+            // The trigger is passed as the popover's invoker `source`: a layer
+            // hosted away from its trigger then still takes its sequential
+            // focus order (and its popover nesting) from the trigger rather
+            // than from its own DOM position. Browsers without the option
+            // ignore it. `source` is declared as an `HTMLElement`. A
+            // caller-rendered icon trigger is an `SVGElement`, whose dictionary
+            // conversion throws before the popover opens. Omitting the option
+            // for it still anchors the layer, because positioning reads the
+            // anchor-name pair, and only gives up the invoker's focus order.
+            // The check asks the trigger's own window: an HTML trigger rendered
+            // into another document (an iframe, a Picture-in-Picture window) is
+            // not an instance of this window's `HTMLElement`, and keeps its
+            // source.
+            const trigger =
+              getInvokerRef.current != null
+                ? getInvokerRef.current()
+                : triggerRef.current;
+            const triggerView = trigger?.ownerDocument.defaultView;
+            popover.showPopover({
+              source:
+                triggerView != null &&
+                trigger instanceof triggerView.HTMLElement
+                  ? trigger
+                  : undefined,
+            });
           });
-        });
-      } catch (error) {
-        // The name, not the constructor: a popover in another document throws
-        // that document's `DOMException`.
-        if (
-          duringBrowserHide &&
-          (error as {name?: unknown} | null)?.name === 'InvalidStateError'
-        ) {
-          return false;
+        } catch (error) {
+          // The name, not the constructor: a popover in another document throws
+          // that document's `DOMException`.
+          if (
+            duringBrowserHide &&
+            (error as {name?: unknown} | null)?.name === 'InvalidStateError'
+          ) {
+            return false;
+          }
+          throw error;
         }
-        throw error;
+      } else {
+        popover.style.display = 'block';
       }
-    } else {
-      popover.style.display = 'block';
-    }
-    openedPopoverRef.current = popover;
-    return true;
-  }, []);
+      openedPopoverRef.current = popover;
+      return true;
+    },
+    [getInvokerRef],
+  );
 
   const isCurrentContextPopover = useCallback(
     (popover: HTMLElement): boolean => {
@@ -1633,7 +1654,7 @@ function useLayerImplementation(
       browserHide.moved = true;
       openedPopoverRef.current = null;
       isOpenRef.current = false;
-      stopOutsidePanWatch();
+      stopOutsideWatch();
     }
     // A context popover left over until React commits a previous hide must not
     // be reopened. The synchronous mount ref is the source of truth.
@@ -1697,10 +1718,10 @@ function useLayerImplementation(
       closeKeepsShownRef.current = closeTransitionHolds || closeStartsAnimation;
       if (lightDismiss) {
         claimContextMenuPress(popover);
-        if (watchesOutsidePans != null) {
-          stopOutsidePanWatch();
-          stopOutsidePanWatchRef.current = watchesOutsidePans(popover);
-        }
+      }
+      if (watchesOutside != null) {
+        stopOutsideWatch();
+        stopOutsideWatchRef.current = watchesOutside(popover);
       }
       const anchorBoxes = keepsAnchorClear
         ? keepAnchorClear(popover, triggerRef.current)
@@ -1718,8 +1739,8 @@ function useLayerImplementation(
     keepsAnchorClear,
     writesEntranceSide,
     lightDismiss,
-    watchesOutsidePans,
-    stopOutsidePanWatch,
+    watchesOutside,
+    stopOutsideWatch,
     requestContextMount,
     applyDeferredWritingContext,
     showPopoverElement,
@@ -1976,7 +1997,7 @@ function useLayerImplementation(
       // dismissals from ours.
       openedPopoverRef.current = null;
       isOpenRef.current = false;
-      stopOutsidePanWatch();
+      stopOutsideWatch();
       // See finding infra-4 note in `show`: mirror the same guard on hide so
       // unsupported browsers degrade gracefully instead of throwing.
       if (el) {
@@ -2002,7 +2023,7 @@ function useLayerImplementation(
     clearContextMount,
     releaseAnchor,
     cancelPendingAnchorWait,
-    stopOutsidePanWatch,
+    stopOutsideWatch,
     onCloseStartRef,
   ]);
 
@@ -2177,9 +2198,9 @@ function useLayerImplementation(
       pendingAnchorWaitRef.current?.();
       cancelAfterReleaseRef.current?.();
       cancelAfterReleaseRef.current = null;
-      stopOutsidePanWatch();
+      stopOutsideWatch();
     };
-  }, [stopOutsidePanWatch]);
+  }, [stopOutsideWatch]);
 
   // Reconcile browser-initiated closes (light-dismiss, popover="auto" stack
   // eviction). These are the only cases where the DOM mutates without going
@@ -2249,7 +2270,7 @@ function useLayerImplementation(
       if (toggleEvent.newState === 'closed' && isOpenRef.current) {
         openedPopoverRef.current = null;
         isOpenRef.current = false;
-        stopOutsidePanWatch();
+        stopOutsideWatch();
         rememberDismissal(
           (e.currentTarget as HTMLElement | null)?.ownerDocument ?? document,
         );
@@ -2264,7 +2285,7 @@ function useLayerImplementation(
       clearContextMount,
       rememberDismissal,
       releaseAnchor,
-      stopOutsidePanWatch,
+      stopOutsideWatch,
     ],
   );
 
@@ -2332,11 +2353,20 @@ function useLayerImplementation(
         // that hide has ended, for the element still mounted then. The
         // keyboard cap follows the replacement element too.
         followLayerElement();
-        if (showPopoverElement(el)) {
+        const followShownReplacement = () => {
           const anchorBoxes = keepsAnchorClear
             ? keepAnchorClear(el, triggerRef.current)
             : null;
           writeEntranceSide(el, triggerRef.current, anchorBoxes);
+          // The owner's watch judges presses against the layer element.
+          if (stopOutsideWatchRef.current != null) {
+            stopOutsideWatch();
+            stopOutsideWatchRef.current =
+              watchesOutsideRef.current?.(el) ?? null;
+          }
+        };
+        if (showPopoverElement(el)) {
+          followShownReplacement();
         } else {
           afterPopoverOperations(el.ownerDocument, () => {
             const current = popoverRef.current;
@@ -2346,10 +2376,7 @@ function useLayerImplementation(
               openedPopoverRef.current !== el &&
               showPopoverElement(el)
             ) {
-              const anchorBoxes = keepsAnchorClear
-                ? keepAnchorClear(el, triggerRef.current)
-                : null;
-              writeEntranceSide(el, triggerRef.current, anchorBoxes);
+              followShownReplacement();
             }
           });
         }
@@ -2363,6 +2390,8 @@ function useLayerImplementation(
       isCurrentContextPopover,
       keepsAnchorClear,
       followLayerElement,
+      stopOutsideWatch,
+      watchesOutsideRef,
     ],
   );
 

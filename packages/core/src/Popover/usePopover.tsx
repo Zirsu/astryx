@@ -28,11 +28,16 @@ import React, {
 import * as stylex from '@stylexjs/stylex';
 import {useLayerInternal, type ContextRenderProps} from '../Layer/useLayer';
 import {watchOutsidePans} from '../Layer/outsidePanClaim';
+import {currentInputTarget} from '../Layer/gestureCounter';
 import {useIsomorphicLayoutEffect} from '../hooks/useIsomorphicLayoutEffect';
 import {resolvePopoverAnchor} from './popoverAnchor';
+import {useAnnounce} from '../hooks/useAnnounce';
+import {containsAlongFlatTree, deepActiveElement} from '../utils/flatTree';
+import {focusableWithin} from '../utils/focusReturn';
+import {watchOutsidePress} from '../Layer/outsidePress';
 import {useFocusTrapInternal} from '../hooks/useFocusTrap';
 import {useCommittedRef, useCommittedRefInto} from '../hooks/useCommittedRef';
-import {isHTMLElement} from '../utils/nodeType';
+import {isElement, isHTMLElement, isShadowRoot} from '../utils/nodeType';
 import {takesFocusAsIs} from '../utils/focusReturn';
 import {LayerDepthProvider} from '../Layer/LayerDepthContext';
 import type {StyleXStyles} from '@stylexjs/stylex';
@@ -234,7 +239,9 @@ export interface UsePopoverOptions {
    * on, the native popover uses `popover="auto"`, whose browser-level light
    * dismiss also closes on Escape, so Escape handling stays registered to
    * keep topmost-only dismissal intact. Set both to `false` for
-   * explicit-dismiss-only surfaces like onboarding coachmarks.
+   * explicit-dismiss-only surfaces like onboarding coachmarks. A non-modal
+   * popover (`isModal: false`) is not an auto popover, so `false` turns its
+   * Escape off whatever `hasLightDismiss` says.
    *
    * @default true
    */
@@ -282,9 +289,19 @@ export interface UsePopoverOptions {
   role?: 'dialog' | 'none';
 
   /**
-   * Whether the dialog is modal (`aria-modal`). Only applies when `role` is
-   * `'dialog'`. Set to `false` for non-modal dialogs that do not inert the rest
-   * of the page.
+   * Whether the popover is modal.
+   *
+   * - `true`: Tab and Shift+Tab cycle inside the open popover, and a dialog
+   *   popover carries `aria-modal`.
+   * - `false`: the popover holds nothing. Tab moves in the page's order: the
+   *   popover takes its place after the trigger (after a focusable anchor
+   *   when there is no trigger) where the browser supports popover invokers.
+   *   Escape closes it only while focus is inside it, or on or inside its
+   *   anchor or trigger. Use it for a coachmark or a tour step, whose reader
+   *   must reach the control it describes.
+   *
+   * A Tab pressed outside the popover is never pulled into it. Set `isModal`
+   * before the popover opens: a change while it is open is not supported.
    *
    * @default true
    */
@@ -443,7 +460,7 @@ export interface InternalPopoverOptions extends UsePopoverOptions {
   /**
    * The owner decides what a touch outside that pans does to the popover.
    * Otherwise a light-dismiss popover keeps such a pan from dismissing it
-   * (useLayer's `watchesOutsidePans`).
+   * (useLayer's `watchesOutside`).
    */
   ownsOutsidePan?: boolean;
   /**
@@ -454,7 +471,7 @@ export interface InternalPopoverOptions extends UsePopoverOptions {
 }
 
 /**
- * Hook for creating popover dialogs with focus trapping.
+ * Hook for creating popover dialogs, with focus containment when modal.
  *
  * Combines:
  * - `useLayer` for popover positioning using CSS anchor positioning
@@ -495,7 +512,7 @@ export interface InternalPopoverOptions extends UsePopoverOptions {
  */
 function usePopoverImplementation(
   options: InternalPopoverOptions = {},
-): UsePopoverReturn {
+): UsePopoverInternalReturn {
   const {
     anchorRef,
     onShow,
@@ -559,6 +576,49 @@ function usePopoverImplementation(
   // Filled in once the content ref exists; runs when the surface hides because
   // its anchor is missing.
   const anchorMissingRef = useRef<(() => void) | null>(null);
+  // Read at press time: with light dismiss off, no press closes the popover.
+  const hasLightDismissRef = useCommittedRef(hasLightDismiss);
+  // The layer's hide, read through a ref because the layer exists later.
+  const hideRef = useRef<() => void>(() => {});
+  // Closes a non-modal popover for a press outside it. The trigger counts as
+  // inside, so its own toggle answers a press on it.
+  const watchOutsidePresses = useCallback(
+    (layerElement: HTMLElement) => {
+      const root = layerElement.getRootNode();
+      return watchOutsidePress(
+        layerElement,
+        path => {
+          const trigger = triggerElementRef.current;
+          return (
+            !hasLightDismissRef.current ||
+            path.includes(layerElement) ||
+            (trigger != null && path.includes(trigger))
+          );
+        },
+        () => hideRef.current(),
+        {ignoresPans: true, root: isShadowRoot(root) ? root : null},
+      );
+    },
+    [hasLightDismissRef],
+  );
+  // A non-modal popover takes Escape only while it holds focus: inside it, or
+  // on the anchor or trigger it belongs to. Read at press time.
+  // `surface` is the anchored surface, or Popover's sheet.
+  const isFocusInNonModalScope = useCallback(
+    (surface: Element | null): boolean => {
+      // The focused element may be inside a shadow root, or the surface may
+      // be in one and its trigger outside.
+      const active = deepActiveElement(surface?.ownerDocument ?? document);
+      return (
+        active != null &&
+        [surface, boundAnchorRef.current, triggerElementRef.current].some(
+          scope => scope != null && containsAlongFlatTree(scope, active),
+        )
+      );
+    },
+    [],
+  );
+
   // Focus returns as the popover starts to close, while it still holds focus:
   // the browser restores focus only for an auto popover whose opener is still
   // there, and then with a focus ring whatever the last input was. The trap
@@ -570,22 +630,47 @@ function usePopoverImplementation(
     returnFocusRef.current();
     onCloseStartRef.current?.();
   }, [onCloseStartRef]);
+  // The open popover takes its place in the focus order after its trigger,
+  // or after its anchor when there is no trigger and the anchor takes focus;
+  // otherwise its own DOM place. A trigger that wraps its control (Popover's
+  // anchor wrapper) passes the control: the order follows the element that
+  // takes focus.
+  const getInvoker = useCallback((): HTMLElement | null => {
+    const trigger = triggerElementRef.current;
+    if (trigger != null) {
+      return focusableWithin(trigger) ?? trigger;
+    }
+    const anchorElement =
+      anchorOptionRef.current == null ? null : boundAnchorRef.current;
+    return isHTMLElement(anchorElement) && anchorElement.tabIndex >= 0
+      ? anchorElement
+      : null;
+  }, [anchorOptionRef]);
+  const announcesOpenRef = useRef(false);
   const layer = useLayerInternal({
     mode: 'context',
-    lightDismiss: hasLightDismiss,
+    // A non-modal popover takes Escape only within its scope, and the
+    // browser's auto light dismiss closes on any Escape. So a non-modal
+    // popover is a manual one, and a watch closes it for a press outside.
+    lightDismiss: hasLightDismiss && isModal,
     onShow: handleLayerShow,
     onHide,
     onCloseStart: handleCloseStart,
-    watchesOutsidePans:
-      hasLightDismiss && !ownsOutsidePan ? watchOutsidePans : undefined,
+    watchesOutside: !isModal
+      ? watchOutsidePresses
+      : hasLightDismiss && !ownsOutsidePan
+        ? watchOutsidePans
+        : undefined,
     writesEntranceSide,
     onOpenPendingChange,
     waitsForAnchor: anchorRef != null,
+    getInvoker,
   });
 
-  // Focus trap for the popover content. Escape stays registered while light
-  // dismiss is on (native popover="auto" closes on Escape regardless), so a
-  // host Dialog keeps deferring to this trap instead of double-dismissing.
+  // Focus trap for the popover content. For a modal popover, Escape stays
+  // registered while light dismiss is on (native popover="auto" closes on
+  // Escape regardless), so a host Dialog keeps deferring to this trap instead
+  // of double-dismissing.
   // The element focused when `show` ran: initial focus may move inside before
   // the trap activates, so the trap restores focus here instead.
   const openerRef = useRef<HTMLElement | null>(null);
@@ -599,15 +684,20 @@ function usePopoverImplementation(
     moveFocusOut,
   } = useFocusTrapInternal<HTMLDivElement>({
     isActive: layer.isOpen,
-    onEscape: hasEscapeDismiss || hasLightDismiss ? layer.hide : undefined,
+    onEscape:
+      hasEscapeDismiss || (hasLightDismiss && isModal) ? layer.hide : undefined,
     getRestoreTarget,
     getRestoreFallback,
     restoreFocusTo,
     getTrigger: () => triggerElementRef.current,
     getAnchor: () => boundAnchorRef.current ?? null,
     layerId: layer.id,
+    isContaining: isModal,
+    isEscapeInScope: isModal ? undefined : isFocusInNonModalScope,
   });
   useCommittedRefInto(returnFocusRef, returnFocus);
+
+  useCommittedRefInto(hideRef, layer.hide);
 
   const focusInitialTarget = useCallback(() => {
     const container = contentRef.current;
@@ -630,6 +720,40 @@ function usePopoverImplementation(
     }
     focusFirst();
   }, [contentRef, focusFirst, role]);
+
+  // A dialog popover that opens from code and takes no focus announces
+  // its name, so a screen reader user learns it appeared. It reads focus
+  // after initial focus has had its frame.
+  const isOpenForAnnouncement = layer.isOpen;
+  // Both are read when the announcement is made: the announcer changes
+  // identity with the modal that holds this popover, a caller may rename the
+  // popover, and neither must restart the wait.
+  const announceRef = useCommittedRef(useAnnounce());
+  const dialogLabelRef = useCommittedRef(dialogLabel);
+  useEffect(() => {
+    if (!isOpenForAnnouncement || !announcesOpenRef.current) {
+      return;
+    }
+    announcesOpenRef.current = false;
+    const container = contentRef.current;
+    const view = container?.ownerDocument.defaultView ?? window;
+    // Initial focus for content that mounts on open lands in the next frame,
+    // so focus is read one frame after that.
+    let frame = view.requestAnimationFrame(() => {
+      frame = view.requestAnimationFrame(() => {
+        const active = deepActiveElement(container?.ownerDocument);
+        const name = dialogLabelRef.current;
+        if (
+          name != null &&
+          container != null &&
+          (active == null || !containsAlongFlatTree(container, active))
+        ) {
+          announceRef.current(name, 'polite');
+        }
+      });
+    });
+    return () => view.cancelAnimationFrame(frame);
+  }, [isOpenForAnnouncement, contentRef, dialogLabelRef, announceRef]);
 
   // Auto-focus first element when popover opens (unless skipped)
   useEffect(() => {
@@ -776,11 +900,21 @@ function usePopoverImplementation(
       // that renders on open (and the dialog-surface fallback) waits for the
       // effect's frame.
       focusOnShowRef.current = focusWithinEvent;
+      const trigger = triggerElementRef.current;
+      // An open while a press, key or click on the trigger is being handled
+      // is the person's; any other open is from code.
+      const inputTarget = currentInputTarget();
+      const isFromTrigger =
+        trigger != null &&
+        isElement(inputTarget) &&
+        trigger.contains(inputTarget);
+      announcesOpenRef.current =
+        role === 'dialog' && dialogLabel != null && !isFromTrigger;
       // The first frame is anchored: the anchor is read as the popover opens.
       bindAnchor();
       layer.show();
     },
-    [layer, hasAutoFocus, contentRef, bindAnchor],
+    [layer, hasAutoFocus, contentRef, bindAnchor, role, dialogLabel],
   );
 
   // Toggle function. Opening delegates to show so every route inherits the
@@ -897,11 +1031,25 @@ function usePopoverImplementation(
     id: layer.id,
     render,
     triggerProps,
+    isFocusInScope: isFocusInNonModalScope,
   };
 }
 
+/**
+ * @internal What Popover reads beyond the public return.
+ */
+export interface UsePopoverInternalReturn extends UsePopoverReturn {
+  /**
+   * Whether focus is in the popover's Escape scope: inside `surface`, or on
+   * or inside its anchor or trigger.
+   */
+  isFocusInScope: (surface: Element | null) => boolean;
+}
+
 export function usePopover(options: UsePopoverOptions = {}): UsePopoverReturn {
-  return usePopoverImplementation(options);
+  const {isFocusInScope: _isFocusInScope, ...popover} =
+    usePopoverImplementation(options);
+  return popover;
 }
 
 /**
@@ -909,6 +1057,6 @@ export function usePopover(options: UsePopoverOptions = {}): UsePopoverReturn {
  */
 export function usePopoverInternal(
   options: InternalPopoverOptions = {},
-): UsePopoverReturn {
+): UsePopoverInternalReturn {
   return usePopoverImplementation(options);
 }

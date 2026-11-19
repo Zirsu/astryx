@@ -1885,7 +1885,7 @@ describe('Popover touch presentation', () => {
   });
 });
 
-describe('Popover focus region (DEC-9)', () => {
+describe('Popover modality (AST-116 FR12–FR15)', () => {
   function Page({isModal}: {isModal: boolean}) {
     return (
       <div>
@@ -1945,27 +1945,6 @@ describe('Popover focus region (DEC-9)', () => {
       expect(screen.getByRole('button', {name: 'Elsewhere 1'})).toHaveFocus();
     });
 
-    it('cycles Tab and Shift+Tab inside the open popover', async () => {
-      const user = userEvent.setup();
-      render(<Page isModal={isModal} />);
-      await openDetails();
-      const first = screen.getByRole('button', {
-        name: 'First inside',
-        hidden: true,
-      });
-      const last = screen.getByRole('button', {
-        name: 'Last inside',
-        hidden: true,
-      });
-
-      await user.tab();
-      expect(last).toHaveFocus();
-      await user.tab();
-      expect(first).toHaveFocus();
-      await user.tab({shift: true});
-      expect(last).toHaveFocus();
-    });
-
     it('closes on Escape from inside and returns focus to the trigger', async () => {
       const user = userEvent.setup();
       render(<Page isModal={isModal} />);
@@ -1977,6 +1956,146 @@ describe('Popover focus region (DEC-9)', () => {
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
       expect(trigger).toHaveFocus();
     });
+  });
+
+  it('cycles Tab and Shift+Tab inside a modal popover', async () => {
+    const user = userEvent.setup();
+    render(<Page isModal />);
+    await openDetails();
+    const first = screen.getByRole('button', {
+      name: 'First inside',
+      hidden: true,
+    });
+    const last = screen.getByRole('button', {
+      name: 'Last inside',
+      hidden: true,
+    });
+
+    await user.tab();
+    expect(last).toHaveFocus();
+    await user.tab();
+    expect(first).toHaveFocus();
+    await user.tab({shift: true});
+    expect(last).toHaveFocus();
+  });
+
+  it('marks only a modal dialog popover aria-modal', async () => {
+    const {unmount} = render(<Page isModal />);
+    await openDetails();
+    expect(screen.getByRole('dialog', {hidden: true})).toHaveAttribute(
+      'aria-modal',
+      'true',
+    );
+    unmount();
+    render(<Page isModal={false} />);
+    await openDetails();
+    expect(screen.getByRole('dialog', {hidden: true})).not.toHaveAttribute(
+      'aria-modal',
+    );
+  });
+
+  it('turns Escape off for a non-modal popover with hasEscapeDismiss false, light dismiss on', async () => {
+    const user = userEvent.setup();
+    render(
+      <Popover
+        isModal={false}
+        hasEscapeDismiss={false}
+        label="Details"
+        content={<button type="button">First inside</button>}>
+        <button type="button">Open details</button>
+      </Popover>,
+    );
+    await openDetails();
+    const trigger = screen.getByRole('button', {name: 'Open details'});
+
+    // Focus is inside the popover: in scope, and Escape still does nothing.
+    await user.keyboard('{Escape}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('keeps a role-neutral popup role-neutral, with containment from isModal', async () => {
+    const user = userEvent.setup();
+    function Popup({isModal}: {isModal: boolean}) {
+      const popover = usePopover({
+        role: 'none',
+        isModal,
+        hasCloseButton: false,
+      });
+      return (
+        <>
+          <button
+            type="button"
+            ref={popover.triggerRef}
+            {...popover.triggerProps}
+            onClick={() => popover.toggle()}>
+            Open popup
+          </button>
+          {popover.render(
+            <div data-popup="">
+              <button type="button">First inside</button>
+              <button type="button">Last inside</button>
+            </div>,
+          )}
+          <button type="button">After popup</button>
+        </>
+      );
+    }
+    const {rerender, container} = render(<Popup isModal />);
+    const trigger = screen.getByRole('button', {name: 'Open popup'});
+    trigger.focus();
+    fireEvent.click(trigger);
+    const first = screen.getByRole('button', {
+      name: 'First inside',
+      hidden: true,
+    });
+    const last = screen.getByRole('button', {
+      name: 'Last inside',
+      hidden: true,
+    });
+    await waitFor(() => expect(first).toHaveFocus());
+    const surface = container.querySelector('[data-popup]')!.parentElement!;
+    expect(surface).not.toHaveAttribute('role');
+    expect(surface).not.toHaveAttribute('aria-modal');
+
+    // Modal: Tab wraps inside.
+    last.focus();
+    await user.tab();
+    expect(first).toHaveFocus();
+
+    // Not modal: Tab leaves in the page's order.
+    fireEvent.click(trigger);
+    rerender(<Popup isModal={false} />);
+    fireEvent.click(trigger);
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', {name: 'First inside', hidden: true}),
+      ).toHaveFocus(),
+    );
+    const surfaceAgain =
+      container.querySelector('[data-popup]')!.parentElement!;
+    expect(surfaceAgain).not.toHaveAttribute('role');
+    expect(surfaceAgain).not.toHaveAttribute('aria-modal');
+    screen.getByRole('button', {name: 'Last inside', hidden: true}).focus();
+    await user.tab();
+    expect(
+      screen.getByRole('button', {name: 'First inside', hidden: true}),
+    ).not.toHaveFocus();
+  });
+
+  it('lets an Escape pressed elsewhere pass a non-modal popover', async () => {
+    const user = userEvent.setup();
+    render(<Page isModal={false} />);
+    await openDetails();
+    const trigger = screen.getByRole('button', {name: 'Open details'});
+
+    screen.getByRole('button', {name: 'Elsewhere 2'}).focus();
+    await user.keyboard('{Escape}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    // On its trigger, the popover takes Escape again.
+    trigger.focus();
+    await user.keyboard('{Escape}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 });
 

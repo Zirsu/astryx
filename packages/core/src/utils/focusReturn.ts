@@ -601,8 +601,8 @@ function nameOf(record: LayerFocusRecord, layer: Element | null): string {
   return id ? `layer "${id}"` : 'a layer';
 }
 
-/** The element itself when it takes focus, else its first tab stop. */
-function focusableWithin(element: Element | null): HTMLElement | null {
+/** The element itself when it takes focus, else its first tab stop. Internal. */
+export function focusableWithin(element: Element | null): HTMLElement | null {
   if (element == null) {
     return null;
   }

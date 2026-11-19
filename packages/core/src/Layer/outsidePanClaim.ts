@@ -8,7 +8,7 @@
  * @output watchOutsidePans: claims for the layer a touch outside it that
  *   begins a pan the browser could take as a scroll, until stopped
  * @position Internal to Layer. usePopover passes it to useLayer
- *   (`watchesOutsidePans`), so a layer that never light-dismisses, such as
+ *   (`watchesOutside`), so a layer that never light-dismisses, such as
  *   Carousel's, bundles none of it
  */
 

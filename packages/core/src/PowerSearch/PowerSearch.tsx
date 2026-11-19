@@ -845,6 +845,71 @@ export function PowerSearch({
     [focusAfterSwap, hidePopover],
   );
 
+  // The filter popover (adding a filter or editing a token) is a non-modal,
+  // manual popover, and the whole field is its trigger, so nothing closes it
+  // when the person turns back to the field. PowerSearch closes it there, as
+  // the search's own list opening over it would close an auto popover.
+  //
+  // Focus that moves into the field closes it, and focus stays where the
+  // person put it. The check waits a microtask: the popover's own close
+  // hands focus back to the field, and a second close of a closed popover
+  // does nothing.
+  const isFilterPopoverShown = popoverState.type !== 'idle';
+  // The popover opens a frame after its state is set, so a close from the
+  // field also ends the state: a popover not shown yet has no hide to end it.
+  const closeFilterPopoverFromField = useCallback(() => {
+    if (!isPopoverOpenRef.current) {
+      return;
+    }
+    isPopoverOpenRef.current = false;
+    setPopoverStateRaw({type: 'idle'});
+    hidePopover();
+  }, [hidePopover]);
+  const handleTokenizerFocus = useCallback(
+    (event: React.FocusEvent) => {
+      if (isFilterPopoverShown && !isSwapFocusRef.current) {
+        queueMicrotask(closeFilterPopoverFromField);
+      }
+      handleFieldFocus(event);
+    },
+    [isFilterPopoverShown, closeFilterPopoverFromField, handleFieldFocus],
+  );
+  // A press in the field closes it too, as a light dismissal does, whether
+  // or not the engine moves focus to what was pressed. A token under that
+  // press does not open its own editor; the press's other work (removing a
+  // token, clearing the field) still happens. The press is noted when it
+  // starts, because focus may close the popover before the click arrives.
+  // A click with no press behind it (the keyboard, assistive technology) has
+  // `detail` 0 and is never taken for that press's click.
+  const pressedWithPopoverOpenRef = useRef(false);
+  const isDismissingClickRef = useRef(false);
+  const noteFieldPress = useCallback(() => {
+    pressedWithPopoverOpenRef.current = isPopoverOpenRef.current;
+  }, []);
+  const forgetFieldPress = useCallback(() => {
+    pressedWithPopoverOpenRef.current = false;
+  }, []);
+  const dismissOnFieldClick = useCallback(
+    (event: React.MouseEvent) => {
+      const endsNotedPress =
+        event.detail > 0 && pressedWithPopoverOpenRef.current;
+      pressedWithPopoverOpenRef.current = false;
+      // Set for every click, so the token's own handler, which runs later in
+      // this dispatch, never reads an earlier click's answer.
+      isDismissingClickRef.current = endsNotedPress;
+      if (!endsNotedPress) {
+        return;
+      }
+      closeFilterPopoverFromField();
+      // The answer ends with this click's task. A microtask is too early: it
+      // runs between the capture and bubble phases of a real click.
+      setTimeout(() => {
+        isDismissingClickRef.current = false;
+      }, 0);
+    },
+    [closeFilterPopoverFromField],
+  );
+
   // Wrapper that manages layer visibility and tokenizer focus alongside state
   const setPopoverState = useCallback(
     (state: PopoverState) => {
@@ -854,6 +919,10 @@ export function PowerSearch({
         // Schedule after the current frame so React can render the popover
         // content and the typeahead's synchronous focus() has completed
         requestAnimationFrame(() => {
+          // Closed from the field before this frame.
+          if (!isPopoverOpenRef.current) {
+            return;
+          }
           popover.show();
           tokenizerRef.current?.blur();
         });
@@ -1019,6 +1088,10 @@ export function PowerSearch({
 
       const filter = filters[index];
       if (filter.isReadOnly) {
+        return;
+      }
+
+      if (isDismissingClickRef.current) {
         return;
       }
 
@@ -1642,7 +1715,13 @@ export function PowerSearch({
 
   return (
     <>
-      <div key="popover" ref={rootRef} {...themeProps('power-search')}>
+      <div
+        key="popover"
+        ref={rootRef}
+        onPointerDownCapture={noteFieldPress}
+        onPointerCancelCapture={forgetFieldPress}
+        onClickCapture={dismissOnFieldClick}
+        {...themeProps('power-search')}>
         {/* The field's Clear all announces PowerSearch's own words
             (component:PowerSearch; component:Tokenizer AR7). */}
         <TokenizerClearAllMessageContext value={clearAllMessage}>
@@ -1671,7 +1750,7 @@ export function PowerSearch({
               debounceMs={0}
               status={status}
               statusVariant={statusVariant}
-              onFocus={handleFieldFocus}
+              onFocus={handleTokenizerFocus}
               onBlur={handleFieldBlur}
               containerXstyle={xstyle}
               containerClassName={className}

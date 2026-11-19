@@ -48,7 +48,6 @@ function AnchoredPopover({
       label={label}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      isModal={false}
       content={content}>
       {({ref}) => (
         <span ref={ref} style={{display: 'inline-flex'}}>

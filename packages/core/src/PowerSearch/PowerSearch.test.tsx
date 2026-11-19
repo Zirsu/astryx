@@ -851,6 +851,183 @@ describe('filter token focus', () => {
   });
 });
 
+describe('PowerSearch token editor', () => {
+  it('closes the token editor when focus moves into the field', async () => {
+    const user = userEvent.setup();
+    render(
+      <PowerSearch
+        config={config}
+        filters={[
+          {
+            field: 'status',
+            operator: 'is',
+            value: {type: 'enum', value: 'open'},
+          },
+        ]}
+        onChange={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole('button', {name: 'Status: is Open'}));
+    const apply = await screen.findByRole('button', {
+      name: 'Apply',
+      hidden: true,
+    });
+    expect(apply).toBeInTheDocument();
+    // Tab from the editor back into the field: focus moves, with no press.
+    act(() => screen.getByRole('combobox', {name: 'Search'}).focus());
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', {name: 'Apply', hidden: true}),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('combobox', {name: 'Search'})).toHaveFocus();
+  });
+
+  function TwoTokens() {
+    return (
+      <PowerSearch
+        config={config}
+        filters={[
+          {
+            field: 'status',
+            operator: 'is',
+            value: {type: 'enum', value: 'open'},
+          },
+          {
+            field: 'title',
+            operator: 'contains',
+            value: {type: 'string', value: 'bug'},
+          },
+        ]}
+        onChange={() => {}}
+      />
+    );
+  }
+  const editorApply = () =>
+    screen.queryByRole('button', {name: 'Apply', hidden: true});
+  const settle = async () => {
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    });
+  };
+
+  it('closes the editor on a press on another token, and opens no other', async () => {
+    const user = userEvent.setup();
+    render(<TwoTokens />);
+    await user.click(screen.getByRole('button', {name: 'Status: is Open'}));
+    expect(
+      await screen.findByRole('button', {name: 'Apply', hidden: true}),
+    ).toBeInTheDocument();
+    const other = screen.getByRole('button', {name: /^Title: contains/});
+    await user.click(other);
+    await settle();
+    expect(editorApply()).not.toBeInTheDocument();
+
+    // The next press on that token opens its editor.
+    await user.click(other);
+    expect(
+      await screen.findByRole('button', {name: 'Apply', hidden: true}),
+    ).toBeInTheDocument();
+  });
+
+  it('closes the editor on a press on its own token', async () => {
+    const user = userEvent.setup();
+    render(<TwoTokens />);
+    const token = screen.getByRole('button', {name: 'Status: is Open'});
+    await user.click(token);
+    expect(
+      await screen.findByRole('button', {name: 'Apply', hidden: true}),
+    ).toBeInTheDocument();
+    await user.click(token);
+    await settle();
+    expect(editorApply()).not.toBeInTheDocument();
+  });
+
+  it('closes the adding popup on a press on the search input', async () => {
+    const user = userEvent.setup();
+    render(<TwoTokens />);
+    const search = screen.getByRole('combobox', {name: 'Search'});
+    await user.click(search);
+    await user.click(
+      await screen.findByRole('option', {name: 'Title', hidden: true}),
+    );
+    expect(
+      await screen.findByRole('button', {name: 'Apply', hidden: true}),
+    ).toBeInTheDocument();
+    await user.click(search);
+    await settle();
+    expect(editorApply()).not.toBeInTheDocument();
+  });
+
+  it('closes the adding popup when focus moves into the field', async () => {
+    const user = userEvent.setup();
+    render(<TwoTokens />);
+    const search = screen.getByRole('combobox', {name: 'Search'});
+    await user.click(search);
+    await user.click(
+      await screen.findByRole('option', {name: 'Title', hidden: true}),
+    );
+    expect(
+      await screen.findByRole('button', {name: 'Apply', hidden: true}),
+    ).toBeInTheDocument();
+    // Tab from the popup back into the field.
+    act(() => search.focus());
+    await settle();
+    expect(editorApply()).not.toBeInTheDocument();
+  });
+
+  it('closes the adding popup on a press on a token, and opens no editor', async () => {
+    const user = userEvent.setup();
+    render(<TwoTokens />);
+    await user.click(screen.getByRole('combobox', {name: 'Search'}));
+    await user.click(
+      await screen.findByRole('option', {name: 'Title', hidden: true}),
+    );
+    expect(
+      await screen.findByRole('button', {name: 'Apply', hidden: true}),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Status: is Open'}));
+    await settle();
+    expect(editorApply()).not.toBeInTheDocument();
+  });
+
+  it('does not take a later click with no press for the click of an unfinished press', async () => {
+    const user = userEvent.setup();
+    render(<TwoTokens />);
+    await user.click(screen.getByRole('button', {name: 'Status: is Open'}));
+    await screen.findByRole('button', {name: 'Apply', hidden: true});
+    // A press that starts in the field and brings no click: a drag that ends
+    // outside it, or a cancelled touch.
+    fireEvent.pointerDown(
+      screen.getByRole('button', {name: 'Remove Status: is Open'}),
+    );
+    // Assistive technology activates another token with a bare click.
+    fireEvent.click(screen.getByRole('button', {name: /^Title: contains/}));
+    expect(
+      await screen.findByRole('dialog', {
+        name: /^Title: contains/,
+        hidden: true,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('opens a token editor from the keyboard after a press closed one', async () => {
+    const user = userEvent.setup();
+    render(<TwoTokens />);
+    await user.click(screen.getByRole('button', {name: 'Status: is Open'}));
+    await screen.findByRole('button', {name: 'Apply', hidden: true});
+    await user.click(screen.getByRole('combobox', {name: 'Search'}));
+    await settle();
+    expect(editorApply()).not.toBeInTheDocument();
+    const other = screen.getByRole('button', {name: /^Title: contains/});
+    act(() => other.focus());
+    await user.keyboard('{Enter}');
+    expect(
+      await screen.findByRole('button', {name: 'Apply', hidden: true}),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('PowerSearch statusVariant forwarding', () => {
   it('defaults to attached (status renders with data-variant="attached")', () => {
     const {container} = render(

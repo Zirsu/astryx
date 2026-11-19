@@ -37,6 +37,7 @@ import {focusableWithin} from '../utils/focusReturn';
 import {watchOutsidePress} from '../Layer/outsidePress';
 import {useFocusTrapInternal} from '../hooks/useFocusTrap';
 import {useCommittedRef, useCommittedRefInto} from '../hooks/useCommittedRef';
+import {useMergedRefs} from '../hooks/useMergedRefs';
 import {isElement, isHTMLElement, isShadowRoot} from '../utils/nodeType';
 import {takesFocusAsIs} from '../utils/focusReturn';
 import {LayerDepthProvider} from '../Layer/LayerDepthContext';
@@ -468,6 +469,15 @@ export interface InternalPopoverOptions extends UsePopoverOptions {
    * moves the popover (`useLayerInternal`'s `writesEntranceSide`).
    */
   writesEntranceSide?: boolean;
+  /**
+   * Attributes for the surface element, for a component whose surface is
+   * its own root: a role with a name that its content gives, and the
+   * component's host attributes. `className` and `style` here are dropped;
+   * pass them as the options of those names.
+   */
+  surfaceProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** The component's own ref to the surface element. */
+  surfaceRef?: React.Ref<HTMLDivElement>;
 }
 
 /**
@@ -538,6 +548,8 @@ function usePopoverImplementation(
     getOpener,
     ownsOutsidePan = false,
     onOpenPendingChange,
+    surfaceProps: hostSurfaceProps,
+    surfaceRef,
   } = options;
 
   const t = useComponentTranslator();
@@ -640,9 +652,12 @@ function usePopoverImplementation(
     if (trigger != null) {
       return focusableWithin(trigger) ?? trigger;
     }
-    const anchorElement =
-      anchorOptionRef.current == null ? null : boundAnchorRef.current;
-    return isHTMLElement(anchorElement) && anchorElement.tabIndex >= 0
+    // Read from the caller's ref, not from the last bind: a layer element
+    // that mounts again while open shows before this commit binds the anchor.
+    const anchorElement = anchorOptionRef.current?.current;
+    return isHTMLElement(anchorElement) &&
+      anchorElement.isConnected &&
+      anchorElement.tabIndex >= 0
       ? anchorElement
       : null;
   }, [anchorOptionRef]);
@@ -945,6 +960,7 @@ function usePopoverImplementation(
   );
 
   const isDialogShown = role === 'dialog' && layer.isOpen;
+  const surfaceRefs = useMergedRefs(contentRef, surfaceRef);
   // Wrapped render function that includes surface styles and optional hidden close button
   const render = useCallback(
     (children: ReactNode, props?: ContextRenderProps): ReactNode => {
@@ -960,13 +976,14 @@ function usePopoverImplementation(
       return layer.render(
         <LayerDepthProvider>
           <div
-            ref={contentRef}
+            ref={surfaceRefs}
             // A closed surface stays mounted but hidden. It carries no dialog
             // role or name, so selectors find no hidden dialog.
             role={isDialogShown ? 'dialog' : undefined}
             aria-modal={isDialogShown && isModal ? true : undefined}
             aria-label={isDialogShown ? dialogLabel : undefined}
             tabIndex={role === 'dialog' ? -1 : undefined}
+            {...hostSurfaceProps}
             {...mergeProps(
               {...surfaceProps, className: surfaceClassName},
               focusOutlineProps.focusVisible(
@@ -1010,7 +1027,8 @@ function usePopoverImplementation(
       className,
       style,
       closeButtonLabel,
-      contentRef,
+      surfaceRefs,
+      hostSurfaceProps,
       dialogLabel,
       isDialogShown,
       role,

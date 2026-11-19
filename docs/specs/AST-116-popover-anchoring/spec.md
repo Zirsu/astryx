@@ -327,6 +327,10 @@ FR9 gap: light dismiss closes the popover before a `show()` in the same press
 runs. With a new anchor element the popover shows again,
 reports `onShow` again and runs its initial focus again; with the same
 element it stays closed and reports `onHide`.
+FR12 gap: a non-modal popover that moves to another anchor while open keeps
+its place in the focus order after the anchor it opened on. In WebKit, the
+first Tab after a pointer press on the anchor moves on in DOM order and does
+not enter the popover.
 FR16 gap: a sheet returns focus through BottomSheet's own return, not through
 FR17–FR21.
 FR18 gap: a Dialog's close notification runs while the page outside the

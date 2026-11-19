@@ -150,6 +150,7 @@ export * from './HoverCard';
 
 // Tooltip component and hook
 export * from './Tooltip';
+export * from './Tour';
 
 // Skeleton loading placeholder
 export * from './Skeleton';

@@ -29,7 +29,7 @@ import {
 import {FONT_PROBE_PREFIX, probeFonts} from './font-probe.mjs';
 
 const [entry, batch, executablePath] = process.argv.slice(2);
-/** @type {Array<{html: string, png: string, mode: string}>} */
+/** @type {Array<{html: string, png: string, mode: string, window?: {width: number, height: number, mobile?: boolean}}>} */
 const jobs = JSON.parse(batch);
 /** A line for one job of the batch. @param {number} i @param {string} line */
 const say = (i, line) => process.stdout.write(`${i}\t${line}\n`);
@@ -46,9 +46,11 @@ try {
     await eachAtOnce(
       jobs,
       PICTURE_PAGES_AT_ONCE,
-      async ({html, png, mode}, i) => {
+      async ({html, png, mode, window: view}, i) => {
+        // A job's `window` (a phone's) replaces the editor's window.
         const page = await browser.newPage({
-          viewport: {...PICTURE_WINDOW},
+          viewport: {width: (view ?? PICTURE_WINDOW).width, height: (view ?? PICTURE_WINDOW).height},
+          ...(view?.mobile ? {isMobile: true, hasTouch: true} : {}),
           colorScheme: mode === 'dark' ? 'dark' : 'light',
         });
         // The page loads its own files only: a remote stylesheet, font or

@@ -34,7 +34,7 @@ import {
 import {FONT_PROBE_PREFIX, probeFonts} from './font-probe.mjs';
 
 const [chrome, batch] = process.argv.slice(2);
-/** @type {Array<{html: string, png: string, mode: string}>} */
+/** @type {Array<{html: string, png: string, mode: string, window?: {width: number, height: number, mobile?: boolean}}>} */
 const jobs = JSON.parse(batch);
 /** A line for one job of the batch. @param {number} i @param {string} line */
 const say = (i, line) => process.stdout.write(`${i}\t${line}\n`);
@@ -154,11 +154,12 @@ function event(method, sessionId) {
 
 /**
  * One page of the batch in a tab of its own: drawn, pictured whole, and
- * measured.
- * @param {{html: string, png: string, mode: string}} job
+ * measured. A job's `window` (a phone's) replaces the editor's window.
+ * @param {{html: string, png: string, mode: string, window?: {width: number, height: number, mobile?: boolean}}} job
  * @param {number} i
  */
-async function picture({html, png, mode}, i) {
+async function picture({html, png, mode, window: view}, i) {
+  const frame = view ?? PICTURE_WINDOW;
   // Each page in a window of its own: a page in a background tab runs
   // no animation frames, so a chart drawn over frames never finishes.
   const {targetId} = await send('Target.createTarget', {url: 'about:blank', newWindow: true});
@@ -173,7 +174,7 @@ async function picture({html, png, mode}, i) {
   await send('Network.setBlockedURLs', {urls: NETWORK_URL_PATTERNS}, sessionId);
   await send(
     'Emulation.setDeviceMetricsOverride',
-    {...PICTURE_WINDOW, deviceScaleFactor: 1, mobile: false},
+    {width: frame.width, height: frame.height, deviceScaleFactor: 1, mobile: Boolean(view?.mobile)},
     sessionId,
   );
   await send(
@@ -213,7 +214,7 @@ async function picture({html, png, mode}, i) {
       clip: {
         x: 0,
         y: 0,
-        width: PICTURE_WINDOW.width,
+        width: frame.width,
         height: Math.max(1, Math.ceil(size.height)),
         scale: 1,
       },

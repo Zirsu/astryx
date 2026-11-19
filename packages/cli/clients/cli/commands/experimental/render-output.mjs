@@ -130,6 +130,15 @@ export function printRendered(d, run) {
         ? `Share this one file: ${shownAt(d.output, d.bytes)}. Nothing else needs to go with it.`
         : `${shownAt(d.output, d.bytes)} loads ${d.checks.outside.length} reference${d.checks.outside.length === 1 ? '' : 's'} from outside the file when it opens (outside, above), so it does not stand alone.`,
     ),
+    ...(d.pictures
+      ? [
+          text(
+            'skipped' in d.pictures
+              ? `No pictures: ${d.pictures.skipped}.`
+              : `Pictures to check, not to send: phone ${d.pictures.phone}, phone dark ${d.pictures.phoneDark}, desktop ${d.pictures.desktop}.`,
+          ),
+        ]
+      : []),
     text(
       `Give it back: ${run} experimental import ${shellArg(d.output)}${restoreHere(d)}`,
     ),

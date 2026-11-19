@@ -84,8 +84,9 @@ const PAGE_BOUND_MS = 20_000;
  *   project: its folder, whose path no reason shows, and the require that
  *   finds its Playwright (`req`), or a file whose folder it resolves from
  *   (`from`)
- * @param {Array<{html: string, png: string, mode: 'light' | 'dark'}>} jobs
- *   absolute paths
+ * @param {Array<{html: string, png: string, mode: 'light' | 'dark', window?: {width: number, height: number, mobile?: boolean}}>} jobs
+ *   absolute paths; a job's `window` replaces the editor's window
+ *   (picture-window.mjs), such as a phone's
  * @param {PictureRun} [run] what earlier pictures of the same run learned:
  *   a browser that failed or hung there is not tried again
  * @returns {Promise<TakenPicture[]>}

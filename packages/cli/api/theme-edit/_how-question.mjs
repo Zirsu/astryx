@@ -124,7 +124,7 @@ const OVERRIDE_RES = new Set(OVERRIDES.map(([re]) => re));
 const BADGE_STYLE_WORDS = new Set(
   (
     'soft tint tinted outline outlined solid filled badge badges tag tags ' +
-    'chip chips status category the a all every my our their its make made ' +
+    'chip chips the a all every my our their its make made ' +
     'use with in be to look style styled color colors colour colours'
   ).split(' '),
 );
@@ -15621,18 +15621,17 @@ export function draftAnswer(ctx, env, question) {
       });
       continue;
     }
-    // "soft badges", "outlined tags", "filled status badges": the badges
-    // dial, every variant together in the theme's status and category
-    // colors.
+    // "soft badges", "outlined tags": the badges dial, the status and
+    // category badges together in the theme's colors. (A style for some
+    // badges only, "solid status badges", is not this dial.)
     {
       // (The style word said next to the badge noun: in "solid buttons and
       // soft badges" the buttons' word is not the badges'.)
       const STYLE = '(soft|tint(?:ed)?|outlined?|solid|filled)';
       const NOUN = '(?:badges?|tags?|chips?)';
-      const style = (new RegExp(
-        `\\b${STYLE}\\s+(?:(?:status|category)\\s+)?${NOUN}\\b`,
-        'i',
-      ).exec(c.text) ??
+      const style = (new RegExp(`\\b${STYLE}\\s+${NOUN}\\b`, 'i').exec(
+        c.text,
+      ) ??
         new RegExp(
           `\\b${NOUN}\\s+(?:(?:are|be|look|made|in|with)\\s+){0,2}${STYLE}\\b`,
           'i',

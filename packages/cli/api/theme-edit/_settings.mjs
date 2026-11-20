@@ -4565,14 +4565,30 @@ function badgePairs(style, variant) {
 }
 
 /**
+ * The colors a badge without a solid fill takes inside a filled button, by
+ * the button's variant: its fill color as text on its text color, as Core's
+ * neutral badge takes them, so the badge reads on the button. The rule
+ * selects the badge inside that button.
+ */
+export const BADGE_IN_BUTTON = /** @type {const} */ ({
+  ':is(.astryx-button[data-variant="primary"] *)': {
+    backgroundColor: 'var(--color-on-accent)',
+    color: 'var(--color-accent)',
+  },
+  ':is(.astryx-button[data-variant="destructive"] *)': {
+    backgroundColor: 'var(--color-on-error)',
+    color: 'var(--color-error)',
+  },
+});
+
+/**
  * What each Badge variant draws in a badge style, as the badge's own rule
  * for that variant, in the theme's status and category colors. Each
  * variant takes the first pair of colors that reads in every mode, measured
  * on the colors given (the base theme's, with the theme's own); a pair that
- * reads nowhere is the preferred one, and `show` names it. Where the fill
- * is see-through or none, a badge inside a filled button takes the
- * button's colors as Core's neutral badge does, so it reads there too. The
- * neutral badge keeps Core's look.
+ * reads nowhere is the preferred one, and `show` names it. The neutral
+ * badge keeps Core's look. (A badge without a solid fill takes a filled
+ * button's colors inside that button: {@link BADGE_IN_BUTTON}.)
  * @param {string} style solid, soft or outline
  * @param {{light: Record<string, string>, dark: Record<string, string>} | null} [colors]
  * @returns {Record<string, Record<string, string>>}
@@ -4581,14 +4597,9 @@ export function badgeLooks(style, colors = null) {
   /** @type {Record<string, Record<string, string>>} */
   const out = {};
   for (const [variant, pair] of Object.entries(badgeChoices(style, colors))) {
-    const opaque = style === 'solid';
     out[variant] = {
-      backgroundColor: opaque
-        ? `var(${pair.fill})`
-        : `var(--_button-on-fill, ${pair.fill ? `var(${pair.fill})` : 'transparent'})`,
-      color: opaque
-        ? `var(${pair.text})`
-        : `var(--_button-fill, var(${pair.text}))`,
+      backgroundColor: pair.fill ? `var(${pair.fill})` : 'transparent',
+      color: `var(${pair.text})`,
       ...(style === 'outline'
         ? {
             borderStyle: 'solid',
@@ -7454,6 +7465,25 @@ export function compileTheme(ctx, data, base) {
                 else for (const l of left[i]) one[m][camelProp(l)] = v;
           }
           if (Object.keys(both).length) Object.assign(block(at, 'badge'), both);
+          // (Inside a filled button, a badge without a solid fill takes the
+          // button's colors, except what the theme sets on the badge.)
+          if (s.value !== 'solid') {
+            const owned = new Set(
+              /** @type {const} */ (['light', 'dark']).flatMap(m => [
+                ...badgeOwnProperties(ctx, data, variant, m),
+              ]),
+            );
+            for (const [inside, colors] of Object.entries(BADGE_IN_BUTTON)) {
+              const kept = Object.fromEntries(
+                Object.entries(colors).filter(([p]) => !owned.has(kebab(p))),
+              );
+              if (Object.keys(kept).length)
+                block(at, 'badge')[inside] = {
+                  ...(block(at, 'badge')[inside] ?? {}),
+                  ...kept,
+                };
+            }
+          }
           for (const m of /** @type {const} */ (['light', 'dark']))
             if (Object.keys(one[m]).length)
               Object.assign(modeBlock(at, 'badge', m), one[m]);

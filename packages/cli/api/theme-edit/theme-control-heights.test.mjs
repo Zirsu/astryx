@@ -968,4 +968,40 @@ describe('one control height per size', () => {
       {thing: 'height', value: '56px', source: 'property', on: 'card'},
     ]);
   }, 240_000);
+
+  it("a control height replacing a group's size token keeps it on the group's parts that are not controls and read it", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('grouptoken', {cwd, like: 'neutral'});
+    const data = saved('grouptoken');
+    // What how, given a picture, wrote before.
+    data.settings.push({
+      thing: '--size-element-md',
+      value: '40px',
+      source: 'token',
+      on: 'inputs',
+    });
+    save('grouptoken', data);
+    await themeEditSet('grouptoken', 'height', '31px', {cwd, on: 'button'});
+    const settings = saved('grouptoken').settings;
+    expect(settings.some((/** @type {any} */ x) => x.on === 'inputs')).toBe(
+      false,
+    );
+    expect(settings).toContainEqual(
+      expect.objectContaining({
+        thing: '--size-element-md',
+        value: '31px',
+        on: 'controls',
+      }),
+    );
+    expect(settings).toContainEqual(
+      expect.objectContaining({
+        thing: '--size-element-md',
+        value: '40px',
+        on: 'complex-selector',
+      }),
+    );
+    expect(partsSetting('grouptoken', '--size-element-md', '40px')).toEqual([
+      'complex-selector',
+    ]);
+  }, 240_000);
 });

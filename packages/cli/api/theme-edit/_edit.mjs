@@ -125,6 +125,7 @@ import {
   ownSourceTokens,
   ownSourceTokenValues,
   baseTopTokens,
+  baseComponentReads,
   ownTokenEntries,
   fontOf,
   ownThemeInput,
@@ -6673,14 +6674,32 @@ async function changeOnce(
   const heightsLeftOn = [];
   /** @param {import('./_settings.mjs').Setting} x */
   const leftOnOthers = x => {
-    const kept = notControlsReached(ctx, x).map(
-      t =>
-        /** @type {import('./_settings.mjs').Setting} */ ({
-          ...x,
-          on: t,
-          ...(onlyMeans(t) === 'member' ? {only: true} : {}),
-        }),
-    );
+    const kept = notControlsReached(ctx, x)
+      // (A size token stays where the part reads it, or where what the
+      // part reads is not known, as set saves it there.)
+      .filter(t => {
+        if (x.source !== 'token') return true;
+        if (baseComponentReads(ctx.project.cwd, data.like, t).has(x.thing))
+          return true;
+        const failure = ctx.C.checkTokenOn(
+          slug,
+          t,
+          x.thing,
+          String(x.value),
+          P,
+          x.when,
+          '',
+        );
+        return failure == null || !!failure.soft;
+      })
+      .map(
+        t =>
+          /** @type {import('./_settings.mjs').Setting} */ ({
+            ...x,
+            on: t,
+            ...(onlyMeans(t) === 'member' ? {only: true} : {}),
+          }),
+      );
     heightsLeftOn.push(...kept);
     return kept;
   };
@@ -6729,7 +6748,10 @@ async function changeOnce(
   if (sharedHeight)
     data.settings = data.settings.flatMap(x => {
       if (!heightsReplaced.includes(x)) return [x];
-      const others = x.source === 'property' ? leftOnOthers(x) : [];
+      const others =
+        x.source === 'property' || groupsOf(ctx)[String(x.on)]
+          ? leftOnOthers(x)
+          : [];
       if (x !== lastEverySize) return others;
       return [
         ...others,

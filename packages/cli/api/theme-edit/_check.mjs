@@ -7836,6 +7836,15 @@ function checkOne(
       multipliedTokens(ctx.project).has(thing),
       data.settings.some(x => x.thing === thing),
     );
+    // A control's size token takes what a control's height takes (one
+    // predicate with `set height --on <control>`): no percentage. Only a
+    // typed value is refused; a saved one still opens.
+    if (!saved && /^--size-element-/.test(thing) && !controlHeightValue(v))
+      refuse(
+        E.ERR_THEME_BAD_VALUE,
+        `${v} is not a size a control can take: ${thing} is a control's height, which Core reads inside its own sums, so it takes a length and no percentage, as in ${setLine(slug, thing, '40px', s)}.`,
+        {run: [`${HOW} ${thing}`]},
+      );
     checkCycle(thing, v, TOKENS, data, ctx.project.cwd, s, element);
     // With no part data, what reads the token is unknown: save, unchecked.
     if (ctx.unchecked) return s;

@@ -616,6 +616,37 @@ describe('one control height per size', () => {
       ).rejects.toThrow(/is not a size/);
   }, 240_000);
 
+  it("a control's height and its size token take the same values", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('same', {cwd, like: 'neutral'});
+    // (A percentage is refused by both; a length CSS gives through env()
+    // is taken by both.)
+    for (const value of ['50%', 'calc(100% - 2px)']) {
+      await expect(
+        themeEditSet('same', 'height', value, {cwd, on: 'button'}),
+        value,
+      ).rejects.toThrow(/is not a size/);
+      await expect(
+        themeEditSet('same', '--size-element-md', value, {
+          cwd,
+          on: 'controls',
+        }),
+        value,
+      ).rejects.toThrow(/is not a size/);
+    }
+    const env = 'env(safe-area-inset-top, 40px)';
+    await themeEditSet('same', 'height', env, {cwd, on: 'button'});
+    await themeEditSet('same', '--size-element-md', env, {
+      cwd,
+      on: 'controls',
+    });
+    expect(
+      saved('same').settings.every(
+        (/** @type {any} */ x) => x.thing === '--size-element-md',
+      ),
+    ).toBe(true);
+  }, 240_000);
+
   it("a top padding on a file input's drop zone builds: only its field takes its height from the controls", async ctx => {
     if (needBases(ctx)) return;
     await themeEditNew('drop', {cwd, like: 'neutral'});

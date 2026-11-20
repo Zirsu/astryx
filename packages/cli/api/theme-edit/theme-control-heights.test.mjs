@@ -440,4 +440,19 @@ describe('one control height per size', () => {
       }),
     ]);
   }, 240_000);
+
+  it('a least height on a button of fixed height stays on the button', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('floor', {cwd, like: 'neutral'});
+    await themeEditSet('floor', 'min-height', '0', {cwd, on: 'button'});
+    expect(saved('floor').settings).toEqual([
+      expect.objectContaining({
+        thing: 'min-height',
+        value: '0',
+        source: 'property',
+        on: 'button',
+      }),
+    ]);
+    expect(partsSetting('floor', '--size-element-md', '0')).toEqual([]);
+  }, 240_000);
 });

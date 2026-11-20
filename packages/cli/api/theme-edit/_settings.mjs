@@ -2462,7 +2462,7 @@ export function onlyFits(s, ctx) {
     !!ctx &&
     !!on &&
     !groupsOf(ctx)[on] &&
-    CONTROL_HEIGHT_PROPS.test(kebab(String(s.thing ?? ''))) &&
+    isControlHeight(ctx, s) &&
     (groupsOf(ctx).controls ?? []).includes(on)
   );
 }
@@ -4532,6 +4532,24 @@ export function growsWithContent(ctx, part) {
   return readsSize('min-height') && !readsSize('height');
 }
 
+/**
+ * Whether a setting's property is the height of the controls it is set on:
+ * a height or a block size, or a least height on controls that grow with
+ * their content, whose least height is their height. A least height on a
+ * control of fixed height (a button) only floors it, so it stays that
+ * part's own property.
+ * @param {Ctx} ctx
+ * @param {{thing?: unknown, on?: unknown}} s
+ */
+export function isControlHeight(ctx, s) {
+  const prop = kebab(String(s.thing ?? ''));
+  if (prop === 'height' || prop === 'block-size') return true;
+  if (prop !== 'min-height' || typeof s.on !== 'string') return false;
+  const controls = new Set(groupsOf(ctx).controls ?? []);
+  const reached = membersOf(ctx, s.on).filter(t => controls.has(t));
+  return reached.length > 0 && reached.every(t => growsWithContent(ctx, t));
+}
+
 /** The sizes a control has, each with its own height token. */
 export const CONTROL_SIZES = /** @type {const} */ (['sm', 'md', 'lg']);
 
@@ -4561,7 +4579,7 @@ function controlSizeOf(when) {
  */
 export function sharedControlHeight(ctx, s) {
   if (s.source !== 'property' || !s.on || s.state) return null;
-  if (!CONTROL_HEIGHT_PROPS.test(kebab(String(s.thing)))) return null;
+  if (!isControlHeight(ctx, s)) return null;
   if (!namesControls(ctx, s.on)) return null;
   // (With --only, one control: its own size token, on it alone.)
   if (s.only && !(groupsOf(ctx).controls ?? []).includes(s.on)) return null;
@@ -4632,7 +4650,7 @@ export function setsControlHeight(ctx, x, size) {
     );
   if (
     x.source !== 'property' ||
-    !CONTROL_HEIGHT_PROPS.test(kebab(String(x.thing))) ||
+    !isControlHeight(ctx, x) ||
     (x.when != null && x.when !== `size:${size}`)
   )
     return false;

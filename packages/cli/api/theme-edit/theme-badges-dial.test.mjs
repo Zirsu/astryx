@@ -421,7 +421,7 @@ describe('the badges dial', () => {
     const fix = (r.data.newProblems ?? [])
       .map((/** @type {any} */ p) => String(p.fix ?? ''))
       .find((/** @type {string} */ f) => / --on badge --when variant:/.test(f));
-    if (!fix) return;
+    expect(fix).toBeTruthy();
     expect(fix).toMatch(
       / set fixsolid color '#[0-9a-f]{6}' --on badge --when variant:[a-z]+/,
     );
@@ -454,5 +454,46 @@ describe('the badges dial', () => {
         /text in badge \(variant teal/.test(t),
       );
     expect(lines.filter(l => !/badges solid/.test(l))).toEqual([]);
+  }, 240_000);
+
+  it('a one-mode fill on the badge keeps the in-button colors in the other mode', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('onebtn', {cwd, like: 'neutral'});
+    await themeEditSet('onebtn', 'background-color', '#222222', {
+      cwd,
+      on: 'badge',
+      mode: 'dark',
+    });
+    await themeEditSet('onebtn', 'badges', 'outline', {cwd});
+    const src = fs.readFileSync(
+      path.join(cwd, 'themes', 'onebtn', 'onebtn.settings.ts'),
+      'utf8',
+    );
+    const at = src.indexOf('"variant:info"');
+    const info = src.slice(at, src.indexOf('"variant:', at + 1));
+    expect(info).toMatch(
+      /"@light":\s*\{[\s\S]*astryx-button\[data-variant=\\"primary\\"\][\s\S]*"backgroundColor": "var\(--color-on-accent\)"/,
+    );
+  }, 240_000);
+
+  it('under soft the category badges Core draws are still checked, and so is a variant the theme colors itself', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('softcat', {cwd, like: 'neutral'});
+    await themeEditSet('softcat', 'color', '#eeeeee', {
+      cwd,
+      on: 'badge',
+      when: 'variant:blue',
+    });
+    await themeEditSet('softcat', 'color', '#eeeeee', {
+      cwd,
+      on: 'badge',
+      when: 'variant:info',
+    });
+    const r = /** @type {any} */ (
+      await themeEditSet('softcat', 'badges', 'soft', {cwd})
+    );
+    const text = JSON.stringify(r.data.problems ?? r.data);
+    expect(text).toMatch(/badge \(variant blue/);
+    expect(text).toMatch(/badge \(variant info/);
   }, 240_000);
 });

@@ -7467,21 +7467,33 @@ export function compileTheme(ctx, data, base) {
           if (Object.keys(both).length) Object.assign(block(at, 'badge'), both);
           // (Inside a filled button, a badge without a solid fill takes the
           // button's colors, except what the theme sets on the badge.)
+          // (Each mode leaves out what the theme sets on the badge in that
+          // mode.)
           if (s.value !== 'solid') {
-            const owned = new Set(
-              /** @type {const} */ (['light', 'dark']).flatMap(m => [
-                ...badgeOwnProperties(ctx, data, variant, m),
-              ]),
+            const owned = /** @type {const} */ (['light', 'dark']).map(m =>
+              badgeOwnProperties(ctx, data, variant, m),
             );
             for (const [inside, colors] of Object.entries(BADGE_IN_BUTTON)) {
-              const kept = Object.fromEntries(
-                Object.entries(colors).filter(([p]) => !owned.has(kebab(p))),
+              const left = owned.map(own =>
+                Object.fromEntries(
+                  Object.entries(colors).filter(([p]) => !own.has(kebab(p))),
+                ),
               );
-              if (Object.keys(kept).length)
+              const same = JSON.stringify(left[0]) === JSON.stringify(left[1]);
+              if (same && Object.keys(left[0]).length)
                 block(at, 'badge')[inside] = {
                   ...(block(at, 'badge')[inside] ?? {}),
-                  ...kept,
+                  ...left[0],
                 };
+              else if (!same)
+                for (const [i, m] of /** @type {const} */ ([
+                  'light',
+                  'dark',
+                ]).entries())
+                  if (Object.keys(left[i]).length) {
+                    const mb = modeBlock(at, 'badge', m);
+                    mb[inside] = {...(mb[inside] ?? {}), ...left[i]};
+                  }
             }
           }
           for (const m of /** @type {const} */ (['light', 'dark']))
@@ -11799,10 +11811,25 @@ export async function contrastProblems(ctx, data, res) {
   };
   // (A badge variant a badge style draws is measured by the style's own
   // check, on the pair the build wrote: the general pair reads Core's.)
-  const styledBadges = data.settings.some(
-    x => x.source === 'dial' && x.thing === 'badges' && !x.on,
-  )
-    ? new Set(Object.keys(badgeLooks('solid')))
+  // (Only the variants the saved style draws, and not one whose text the
+  // theme sets for that variant: the general check measures those.)
+  const badgeStyle = [...data.settings]
+    .reverse()
+    .find(x => x.source === 'dial' && x.thing === 'badges' && !x.on);
+  const styledBadges = badgeStyle
+    ? new Set(
+        Object.keys(badgeLooks(String(badgeStyle.value))).filter(
+          v =>
+            !data.settings.some(
+              x =>
+                x.source === 'property' &&
+                kebab(x.thing) === 'color' &&
+                x.when === `variant:${v}` &&
+                !!x.on &&
+                partsOf(ctx, x).includes('badge'),
+            ),
+        ),
+      )
     : null;
   const variantOf = (/** @type {any} */ x) =>
     /^variant:([\w-]+)$/.exec(String(x.when ?? ''))?.[1] ??

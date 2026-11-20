@@ -758,11 +758,11 @@ or chips) as this setting. A badge is a small box, so its corners follow the
 element corners at any corners but pill, as a button's do, unless the base
 theme rounds its badges itself: the corners dial gives them, and `show` lists
 a badge that keeps its pill shape when the element corners change. A badge
-the base theme rounds itself, and a badge given corners of its own, keep
-them.
+the base theme rounds itself keeps that shape at every corners but square,
+which squares every pill, and a badge given corners of its own keeps them.
 
 Rejected: a color set on each badge variant by hand, which drifts from the theme's colors when they change.
-Rejected: square or small corners on every pill, which switches and progress tracks keep as pills.
+Rejected: small corners on every pill below pill corners, which switches and progress tracks keep as pills until the corners go square.
 
 ## Open questions
 

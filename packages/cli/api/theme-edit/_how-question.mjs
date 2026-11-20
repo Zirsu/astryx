@@ -21010,7 +21010,15 @@ export function draftAnswer(ctx, env, question) {
           // exclusion ("everywhere but", "other than", "besides") is
           // "except".
           const onStriped =
-            /(?<!\b(?:not|except|without)\s)\b(?:on|in|for|of)\s+(?:the\s+|all\s+)?striped\s+tables?\b|(?<!\b(?:not|except|without)\s(?:(?:on|in|for|of)\s+)?(?:the\s+|all\s+)?)\btables?\s+(?:that\s+are\s+|marked\s+)(?:striped|isStriped)\b/i.test(
+            /(?<!\b(?:not|except|without)\s)\b(?:on|in|for|of)\s+(?:the\s+|all\s+)?striped\s+tables?\b|(?<!\b(?:not|except|without)\s(?:(?:on|in|for|of)\s+)?(?:the\s+|all\s+)?)\btables?\s+(?:that\s+are\s+|marked\s+)(?:is\s*)?striped\b/i.test(
+              q,
+            );
+          // "odd rows #f9f9f9 but not on striped tables": the editor has no
+          // condition for a table that is not striped, so the stripe goes
+          // on every table and those tables keep Core's own stripe.
+          const offStriped =
+            !onStriped &&
+            /\b(?:not|except|without)\s+(?:(?:on|in|for|of)\s+)?(?:the\s+|all\s+)?(?:striped\s+tables?|tables?\s+(?:that\s+are\s+|marked\s+)(?:is\s*)?striped)\b/i.test(
               q,
             );
           const striped = onStriped ? {state: 'striped'} : {};
@@ -21034,7 +21042,7 @@ export function draftAnswer(ctx, env, question) {
                 ...striped,
                 ...modeOf(c),
               }),
-              ...(!c.neg && coreParity && other === coreParity
+              ...(!c.neg && !offStriped && coreParity && other === coreParity
                 ? [
                     set('background-color', 'transparent', {
                       on: parityOn,
@@ -21048,7 +21056,7 @@ export function draftAnswer(ctx, env, question) {
             return {
               text: c.neg
                 ? `no stripe on the ${p} rows of ${parityOn}${onStriped ? ` ${stripedWhere}` : ''}. On a table with hover those rows lose Core's hover color too`
-                : `a stripe on the ${p} rows of ${parityOn} (the first body row is odd), ${stripedWhere}${steps.length > 1 ? `; the ${other} rows of a striped table, where Core paints its own stripe, are cleared` : ''}. On a table with hover the stripe${steps.length > 1 ? ' and the cleared rows' : ''} cover Core's hover color${limit}`,
+                : `a stripe on the ${p} rows of ${parityOn} (the first body row is odd), ${stripedWhere}${offStriped ? ", striped tables included: a table that is not striped has no condition of its own, so those tables keep Core's own stripe beside it" : ''}${steps.length > 1 ? `; the ${other} rows of a striped table, where Core paints its own stripe, are cleared` : ''}. On a table with hover the stripe${steps.length > 1 ? ' and the cleared rows' : ''} cover Core's hover color${limit}`,
               options: [steps],
               sequence: steps.length > 1,
             };
@@ -22068,11 +22076,9 @@ export function draftAnswer(ctx, env, question) {
       const colored = (/** @type {string} */ v) => !isGraySeed(seedOf(v));
       // A color dial counts when the step changes the shades made from it
       // (a warm gray has a little hue to take out), as set measures it.
-      const hasColor = seedsInEffect(
-        ctx.project.cwd,
-        env.slug,
-        env.data,
-      ).some(f => vibrancyMoves(f.dial, f.seed, 0, 100));
+      const hasColor = seedsInEffect(ctx.project.cwd, env.slug, env.data).some(
+        f => vibrancyMoves(f.dial, f.seed, 0, 100),
+      );
       const help =
         'vibrancy sets how saturated every generated color is (0 is gray, 100 the most vivid, 50 the default)';
       // Every accent the theme shows moves the way asked in saturation.

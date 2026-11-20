@@ -979,6 +979,8 @@ describe('stripe answers keep to the stripe', () => {
       .join('\n');
     expect(commands).toMatch(/'#f9f9f9' --on table-row --when parity:odd/);
     expect(commands).not.toMatch(/parity:odd --state striped/);
+    // (Those tables keep Core's own stripe: nothing on striped tables.)
+    expect(commands).not.toMatch(/--state striped/);
   });
   it('keeps the stripe the theme chose on striped tables', async () => {
     await themeEditNew('zodd', {cwd, like: 'neutral'});

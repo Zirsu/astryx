@@ -4628,15 +4628,25 @@ export function sharedControlHeight(ctx, s) {
 }
 
 /**
- * Whether a value can be a control's height: a length, or a CSS function
- * that gives one. A word (auto, fit-content) cannot be a size token, which
- * Core reads inside its own sums.
+ * Whether a value can be a control's height: a length in any CSS unit, or
+ * a CSS function that gives one. A word (auto, fit-content) or a
+ * percentage cannot be a size token, which Core reads inside its own sums.
  * @param {string} v
  */
 export function controlHeightValue(v) {
   const x = String(v).trim();
-  return lengthPx(x) != null || /^(calc|var|min|max|clamp)\(/.test(x);
+  // (A percentage is of the box around the control, never a size.)
+  if (x.includes('%')) return false;
+  return (
+    lengthPx(x) != null ||
+    CSS_LENGTH.test(x) ||
+    /^(calc|var|min|max|clamp)\(/i.test(x)
+  );
 }
+
+/** A CSS length: a number with any of CSS's length units. */
+const CSS_LENGTH =
+  /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(?:px|em|rem|ex|rex|cap|rcap|ch|rch|ic|ric|lh|rlh|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in|pt|pc)$/i;
 
 /**
  * Whether `--on` names controls: a control, the controls group, or a group

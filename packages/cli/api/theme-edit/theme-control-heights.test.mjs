@@ -572,6 +572,25 @@ describe('one control height per size', () => {
     );
     expect(JSON.stringify(r.data.missed ?? 0)).not.toMatch(/button/);
   }, 240_000);
+  it('a height in any CSS length unit is a control height; a percentage is not', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('units', {cwd, like: 'neutral'});
+    await themeEditSet('units', 'height', '30pt', {cwd, on: 'button'});
+    await themeEditSet('units', 'height', '2.5ch', {
+      cwd,
+      on: 'text-input',
+      when: 'size:sm',
+    });
+    expect(saved('units').settings).toEqual([
+      expect.objectContaining({thing: '--size-element-md', value: '30pt'}),
+      expect.objectContaining({thing: '--size-element-sm', value: '2.5ch'}),
+    ]);
+    for (const value of ['calc(100% - 2px)', '50%'])
+      await expect(
+        themeEditSet('units', 'height', value, {cwd, on: 'button'}),
+      ).rejects.toThrow(/is not a size/);
+  }, 240_000);
+
   it("a top padding on a file input's drop zone builds: only its field takes its height from the controls", async ctx => {
     if (needBases(ctx)) return;
     await themeEditNew('drop', {cwd, like: 'neutral'});

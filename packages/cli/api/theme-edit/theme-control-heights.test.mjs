@@ -554,4 +554,22 @@ describe('one control height per size', () => {
       /padding-top[^"]*kept and built as an earlier editor/,
     );
   }, 240_000);
+
+  it('a saved height that is not a size is not counted as missed', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('word', {cwd, like: 'neutral'});
+    const data = saved('word');
+    data.settings.push({
+      thing: 'height',
+      value: 'auto',
+      source: 'property',
+      on: 'button',
+    });
+    save('word', data);
+    expect(await heightMisses('word')).toEqual([]);
+    const r = /** @type {any} */ (
+      await themeEditSet('word', 'gap', '8px', {cwd, on: 'card'})
+    );
+    expect(JSON.stringify(r.data.missed ?? 0)).not.toMatch(/button/);
+  }, 240_000);
 });

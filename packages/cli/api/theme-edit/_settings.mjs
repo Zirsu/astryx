@@ -4695,6 +4695,9 @@ export function controlHeightSplits(ctx, data, resolved) {
     const heights = controls.map(t => ({part: t, ...heightOf(t, size)}));
     for (const h of heights) {
       if (!h.setting || h.setting.on === 'controls') continue;
+      // (A saved height that is not a size has no line that joins it:
+      // it is not missed.)
+      if (!controlHeightValue(String(h.setting.value))) continue;
       const others = [
         ...new Set(
           heights

@@ -383,4 +383,42 @@ describe('one control height per size', () => {
     await themeEditUndo('back', {cwd, thing: 'height', on: 'button'});
     expect(saved('back').settings).toEqual([]);
   }, 240_000);
+
+  it('a saved word height on controls or a top padding alone on a selector still opens; a new set of either is refused', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('older', {cwd, like: 'neutral'});
+    // What an earlier editor saved.
+    const data = saved('older');
+    data.settings.push(
+      {thing: 'height', value: 'auto', source: 'property', on: 'button'},
+      {thing: 'height', value: 'auto', source: 'property', on: 'inputs'},
+      {
+        thing: 'padding-top',
+        value: '6px',
+        source: 'property',
+        on: 'selector',
+        only: true,
+      },
+    );
+    save('older', data);
+    await themeEditShow('older', {cwd});
+    await themeEditSet('older', 'corners', 'round', {cwd});
+    expect(saved('older').settings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({thing: 'height', on: 'button'}),
+        expect.objectContaining({thing: 'height', on: 'inputs'}),
+        expect.objectContaining({thing: 'padding-top', on: 'selector'}),
+      ]),
+    );
+    await expect(
+      themeEditSet('older', 'height', 'auto', {cwd, on: 'text-input'}),
+    ).rejects.toMatchObject({code: 'ERR_THEME_BAD_VALUE'});
+    await expect(
+      themeEditSet('older', 'padding-bottom', '6px', {
+        cwd,
+        on: 'selector',
+        only: true,
+      }),
+    ).rejects.toMatchObject({code: 'ERR_THEME_NO_EFFECT'});
+  }, 240_000);
 });

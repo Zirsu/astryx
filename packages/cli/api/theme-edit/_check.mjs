@@ -1011,6 +1011,8 @@ export function storedProblems(ctx, slug, data, skip = '') {
           mode: s.mode,
           only: s.only,
         },
+        false,
+        {saved: true},
       );
     } catch (e) {
       if (!(e instanceof AstryxError)) throw e;
@@ -4166,11 +4168,13 @@ export function coveredPaints(ctx, part, prop) {
  * @param {string | undefined} value
  * @param {SetFlags} flags
  * @param {boolean} [unset] an undo of one setting: only the identity of the setting is checked
- * @param {{reads?: ReadonlySet<string>, element?: Record<string, unknown>}} [scope] `reads`: the custom
+ * @param {{reads?: ReadonlySet<string>, element?: Record<string, unknown>, saved?: boolean}} [scope] `reads`: the custom
  *   properties the theme itself sets where the value is read, which a var()
  *   in it reads as it reads a design token; `element`: the custom properties
  *   set on the element the value is set on, when that is not the theme's
- *   root (a surface's own tokens), the only ones that can loop back to it
+ *   root (a surface's own tokens), the only ones that can loop back to it;
+ *   `saved`: the setting is read from the settings file, not typed in, so a
+ *   rule about what a new `set` writes does not refuse it
  * @returns {import('./_settings.mjs').Setting}
  */
 export function checkSetting(
@@ -4287,7 +4291,7 @@ function keepTypedScope(e, ctx, slug, data, flags) {
  * @param {string | undefined} value
  * @param {SetFlags} flags
  * @param {boolean} [unset]
- * @param {{reads?: ReadonlySet<string>, element?: Record<string, unknown>}} [scope]
+ * @param {{reads?: ReadonlySet<string>, element?: Record<string, unknown>, saved?: boolean}} [scope]
  * @returns {import('./_settings.mjs').Setting}
  */
 function checkTyped(
@@ -4298,7 +4302,7 @@ function checkTyped(
   value,
   flags,
   unset = false,
-  {reads, element} = {},
+  {reads, element, saved = false} = {},
 ) {
   // Any other dial's value pasted with its property name (`font-size:
   // 18px;` for text-size, `color: #e11d48` for accent) is the value: one
@@ -4947,6 +4951,7 @@ function checkTyped(
     unset,
     reads,
     element,
+    saved,
   );
   // A var() with a fallback always gives a value; a name one slip from a
   // design token is noted as a likely typo, and the setting stands.
@@ -5065,6 +5070,7 @@ function fallbackVarTypo(v, TOKENS) {
  * @param {Record<string, unknown>} [element] the custom properties set on
  *   the element the value is set on, when that is not the theme's root (a
  *   surface's own tokens): only these can loop back to it
+ * @param {boolean} [saved] read from the settings file, not typed in
  * @returns {import('./_settings.mjs').Setting}
  */
 function checkSettingAsTyped(
@@ -5077,6 +5083,7 @@ function checkSettingAsTyped(
   unset = false,
   reads = undefined,
   element = undefined,
+  saved = false,
 ) {
   const s = checkOne(
     ctx,
@@ -5088,6 +5095,7 @@ function checkSettingAsTyped(
     unset,
     reads,
     element,
+    saved,
   );
   const why = unset ? null : valueProblem(s);
   if (why)
@@ -5118,6 +5126,7 @@ function checkSettingAsTyped(
  * @param {boolean} unset
  * @param {ReadonlySet<string>} [reads] custom properties the theme sets where the value is read
  * @param {Record<string, unknown>} [element] the custom properties set on the element the value is set on, when that is not the theme's root
+ * @param {boolean} [saved] read from the settings file, not typed in
  * @returns {import('./_settings.mjs').Setting}
  */
 function checkOne(
@@ -5130,6 +5139,7 @@ function checkOne(
   unset,
   reads,
   element = undefined,
+  saved = false,
 ) {
   const {C} = ctx;
   const TARGET = ctx.project.target;
@@ -5386,15 +5396,17 @@ function checkOne(
     const reached = partsOf(ctx, /** @type {any} */ (s));
     if (reached.length && reached.every(t => growsWithContent(ctx, t)))
       refuse(
-        E.ERR_THEME_BAD_VALUE,
+        E.ERR_THEME_NO_EFFECT,
         `${s.on} takes its top and bottom padding from its height, so buttons, inputs and selectors keep one height at each size; ${thing} changes nothing on it. Set its height instead: ${P} set ${slug} height <length> --on ${s.on} (every control's height at that size; add --only for ${s.on} alone).`,
         {run: [`${HOW} height`]},
       );
   }
   // A control's height is a size every control shares, which Core reads
-  // inside its own sums: a word (auto) cannot be one.
+  // inside its own sums: a word (auto) cannot be one. (A saved word height
+  // was built as a plain height, and still is.)
   if (
     !unset &&
+    !saved &&
     s.on &&
     !s.state &&
     CONTROL_HEIGHT_PROPS.test(kebab(String(thing))) &&

@@ -65,6 +65,7 @@ const OWN_TESTED = new Set([
   'integration pack',
   'theme add',
   'experimental theme add',
+  'experimental theme compile',
   'experimental theme preview app',
   'upgrade',
 ]);
@@ -792,6 +793,51 @@ describe('experimental theme add outside a project (own)', () => {
       expect(r.status).toBe(1);
       expect(r.written).toEqual([]);
       expect(r.kind).toBe('ERR_THEME_INVALID');
+      expect(r.envelope.error).toContain('app project');
+    },
+    SLOW,
+  );
+});
+
+describe('experimental theme compile outside a project (own)', () => {
+  it(
+    'builds a theme source as in a new project',
+    async () => {
+      const source = `export default {name: 'ocean', tokens: {'--color-accent': '#0064e0'}};\n`;
+      const emptyDir = tmpDir('experimental-theme-compile');
+      const projectDir = newProject();
+      for (const dir of [emptyDir, projectDir])
+        fs.writeFileSync(path.join(dir, 'ocean.mjs'), source);
+      const args = ['--json', 'experimental', 'theme', 'compile', 'ocean.mjs'];
+      const empty = await answer(args, emptyDir);
+      const project = await answer(args, projectDir);
+      expect(empty.status).toBe(0);
+      expect({kind: empty.kind, written: empty.written}).toEqual({
+        kind: project.kind,
+        written: project.written,
+      });
+    },
+    SLOW,
+  );
+
+  it(
+    'writes nothing and names the app project it needs, given --traits',
+    async () => {
+      const r = await answer(
+        [
+          '--json',
+          'experimental',
+          'theme',
+          'compile',
+          'acme',
+          '--traits',
+          '{"accent": "#c2410c"}',
+        ],
+        tmpDir('experimental-theme-compile-traits'),
+      );
+      expect(r.status).toBe(1);
+      expect(r.written).toEqual([]);
+      expect(r.kind).toBe('ERR_PROJECT_REQUIRED');
       expect(r.envelope.error).toContain('app project');
     },
     SLOW,

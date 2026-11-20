@@ -2,8 +2,11 @@
 
 /**
  * @file CommandDoc for `astryx experimental theme compile`: the experimental
- * copy of `astryx theme build`, with the same function, flags and output.
+ * copy of `astryx theme build`, with the same function, flags and output,
+ * plus `--traits`, which writes a new theme from a few typed traits.
  */
+
+import {TRAIT_FIELDS} from '../../../api/theme-edit/_trait-fields.mjs';
 
 /** @type {import('@astryxdesign/cli/authoring').CommandDoc} */
 export const doc = {
@@ -14,7 +17,7 @@ export const doc = {
   stability: 'experimental',
   summary: 'Compile standalone themes or one keyed theme family',
   description:
-    "Compiles defineTheme() sources through the same theme pipeline into scoped CSS, standard ESM, and type declarations. Compiling a theme made by experimental theme editor (themes/<theme>/<theme>.theme.ts) takes that theme's lock and also writes its app copy in src/themes/<theme>/ again; --check fails while that copy is behind or gone. The app copy's own files (src/themes/<theme>/<theme>Theme.ts and the rest) are not compiled: compile the theme itself. With --out somewhere else, compile builds and --check checks only the files --out names: themes/<theme>/ and the app copy are not written or checked, and the result says so (appCopySkipped). The result also says what the copy write did: appCopy names the files of its first write, and appCopyStale says what kept it back. An --out in the theme's own folder, other than its default stylesheet, is refused, as one in the app copy is. Ordinary mode writes one complete set per theme. --family combines one selected extension tree into the three files named by the required --family-key, ready for one CSS load and identity-only switching. With --check it writes nothing and reports source drift. --icons-specifier keeps its existing generated-module behavior. It prints one line per built theme and one line naming fonts the themes do not load; --detail full adds the install example and the font recipe, once for a batch.",
+    "With --traits, writes a new theme from a few typed traits instead: the argument is the new theme's name, and it writes src/themes/<name>/<name>Theme.ts, one defineTheme() file with the colors the traits give and Core's corner, spacing, type and shadow values, then builds it, adds it to the app and makes it the app's theme (as add and use do), and runs `experimental theme check <name> --fix` on it, which fills every other color in light and dark. The file is yours: edit any line, then run check. Running it again with the same name writes the file again from the new traits. Outside an app project, --traits is refused (ERR_PROJECT_REQUIRED); a build works there as it does in a new project. Without --traits, it compiles defineTheme() sources through the same theme pipeline into scoped CSS, standard ESM, and type declarations. Compiling a theme made by experimental theme editor (themes/<theme>/<theme>.theme.ts) takes that theme's lock and also writes its app copy in src/themes/<theme>/ again; --check fails while that copy is behind or gone. The app copy's own files (src/themes/<theme>/<theme>Theme.ts and the rest) are not compiled: compile the theme itself. With --out somewhere else, compile builds and --check checks only the files --out names: themes/<theme>/ and the app copy are not written or checked, and the result says so (appCopySkipped). The result also says what the copy write did: appCopy names the files of its first write, and appCopyStale says what kept it back. An --out in the theme's own folder, other than its default stylesheet, is refused, as one in the app copy is. Ordinary mode writes one complete set per theme. --family combines one selected extension tree into the three files named by the required --family-key, ready for one CSS load and identity-only switching. With --check it writes nothing and reports source drift. --icons-specifier keeps its existing generated-module behavior. It prints one line per built theme and one line naming fonts the themes do not load; --detail full adds the install example and the font recipe, once for a batch.",
   fn: 'themeBuild',
   args: [
     {
@@ -25,6 +28,10 @@ export const doc = {
     },
   ],
   options: [
+    {
+      flag: '--traits <json>',
+      description: `Write a new theme named by the argument from these traits (JSON, or a .json file), in place of a build. Every field is optional; a color is "#hex" or {"light": "#hex", "dark": "#hex"}; an unknown field is refused with this list (ERR_INVALID_ARGUMENT). ${TRAIT_FIELDS.map(([name, takes]) => `${name}: ${takes}`).join('. ')}. Refused with --out, --check, --watch, --family, --family-key or --icons-specifier (ERR_INVALID_ARGUMENT)`,
+    },
     {
       flag: '--family',
       description:
@@ -61,6 +68,10 @@ export const doc = {
   ],
   examples: [
     {
+      label: 'Write a new theme from traits',
+      cli: 'astryx experimental theme compile acme --traits \'{"page": "#f7f5f0", "accent": "#c2410c", "corners": 4}\'',
+    },
+    {
       label: 'Build to a CSS file',
       cli: 'astryx experimental theme compile ./src/themes/ocean.ts --out ./dist/ocean.css',
     },
@@ -81,16 +92,16 @@ export const doc = {
       cli: 'astryx experimental theme compile ./src/themes/ocean.ts --icons-specifier ./icons.mjs',
     },
   ],
-  outsideProject: 'same',
+  outsideProject: 'own',
   requires: ['themes.compile'],
   exitCodes: [
     {
       code: 0,
-      when: 'the theme builds, or --check finds the outputs up to date',
+      when: 'the theme builds, or --check finds the outputs up to date; with --traits, the new theme is written, built, added and checked',
     },
     {
       code: 1,
-      when: "a build or validation error (an error envelope), or --check finds stale or missing outputs (the check result, with upToDate false, the stale files and code ERR_THEME_STALE, is still printed: it is a result, not an error). One exception: an editor theme whose settings changed after its build is refused (ERR_THEME_INVALID, an error envelope) before any file is checked, with `editor show <theme>` to build it again. An editor theme run from a folder other than its app root is refused (ERR_INVALID_ARGUMENT) with the `cd` to the root and the same command; `--family` does not take an editor theme (ERR_INVALID_ARGUMENT); its damaged or unbuildable settings are refused (ERR_THEME_INVALID). An editor theme's compile also writes its app copy in src/themes/<theme>/ from what it just built (its font stylesheet from the fonts the theme loads now), and --check also compares that copy once the theme's outputs are current: a copy that is kept back, missing a file or not the current build fails the check with the same check result (upToDate false, code ERR_THEME_STALE) and appCopyStale naming why. The copy's own files, its source included, are not compile targets (ERR_INVALID_ARGUMENT, naming the theme to compile). With --out outside the theme's folder neither themes/<theme>/ nor the copy is written or checked, and the result says so in appCopySkipped; an --out in the theme's own folder, other than its default stylesheet, is refused (ERR_INVALID_ARGUMENT)",
+      when: "with --traits, traits it does not take, a theme file it did not write at the path, or no app project (an error envelope; nothing is written). Otherwise a build or validation error (an error envelope), or --check finds stale or missing outputs (the check result, with upToDate false, the stale files and code ERR_THEME_STALE, is still printed: it is a result, not an error). One exception: an editor theme whose settings changed after its build is refused (ERR_THEME_INVALID, an error envelope) before any file is checked, with `editor show <theme>` to build it again. An editor theme run from a folder other than its app root is refused (ERR_INVALID_ARGUMENT) with the `cd` to the root and the same command; `--family` does not take an editor theme (ERR_INVALID_ARGUMENT); its damaged or unbuildable settings are refused (ERR_THEME_INVALID). An editor theme's compile also writes its app copy in src/themes/<theme>/ from what it just built (its font stylesheet from the fonts the theme loads now), and --check also compares that copy once the theme's outputs are current: a copy that is kept back, missing a file or not the current build fails the check with the same check result (upToDate false, code ERR_THEME_STALE) and appCopyStale naming why. The copy's own files, its source included, are not compile targets (ERR_INVALID_ARGUMENT, naming the theme to compile). With --out outside the theme's folder neither themes/<theme>/ nor the copy is written or checked, and the result says so in appCopySkipped; an --out in the theme's own folder, other than its default stylesheet, is refused (ERR_INVALID_ARGUMENT)",
     },
   ],
   related: ['experimental theme add', 'experimental theme list'],

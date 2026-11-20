@@ -212,6 +212,8 @@ describe('experimental theme check', () => {
       expect(
         fill.problems.some(p => p.kind === 'part-text' && p.part === 'button'),
       ).toBe(true);
+      // A nav item with an opaque fill of its own inside the bar draws the
+      // bar's text on that fill.
       const bar = await check(
         themeFile('bar', READABLE, {
           'top-nav': {
@@ -220,6 +222,7 @@ describe('experimental theme check', () => {
               backgroundColor: '#101010',
             },
           },
+          'top-nav-item': {base: {backgroundColor: '#f2f2f2'}},
         }),
       );
       const leak = bar.problems.find(p => p.kind === 'bar-text');
@@ -284,9 +287,18 @@ describe('experimental theme check', () => {
         '--color-text-secondary': ['#cfcfcf', '#34363a'],
         '--color-text-accent': ['#a9c1f7', '#22356b'],
       };
+      // The bar gives all its text its own colors; the opaque nav item
+      // fill inside it needs the theme's text again.
       const file = themeFile('repair', set, {
         'top-nav': {
-          base: {'--color-text-primary': '#ffffff', backgroundColor: '#101010'},
+          base: {
+            '--color-text-primary': '#ffffff',
+            '--color-text-secondary': '#d0d0d0',
+            backgroundColor: '#101010',
+          },
+        },
+        'top-nav-item': {
+          base: {backgroundColor: 'light-dark(#f2f2f2, #2a2a2a)'},
         },
       });
       const before = await check(file);

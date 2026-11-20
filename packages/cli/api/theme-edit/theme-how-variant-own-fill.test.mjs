@@ -81,14 +81,19 @@ describe('a variant on its own fill', () => {
     await follow(lines);
   }, 240_000);
 
-  it('white text on every button is light mode on primary, secondary and destructive', async () => {
-    // (Known gap, fixed in a follow-up: main also writes these in dark mode,
-    // where white on the destructive button reads at 10.5:1.)
+  it('white text on every button goes to each variant in the modes it reads in there', async () => {
+    // (Measured at 4.5:1 on each variant's own fill: the primary fill reads
+    // white in light mode only, 1.1:1 on its #f1f1f1 dark fill; the
+    // secondary wash reads it in dark mode only, 1.3:1 in light; the ghost
+    // button sits on the page, so it reads in dark mode only; the destructive
+    // button reads it in dark mode only, 10.5:1 there and 1.5:1 on its
+    // #ffc4be light fill.)
     const lines = writes(await how('q0', 'white text on buttons'));
     expect(lines).toEqual([
       "set q0 color '#ffffff' --on button --when variant:primary --mode light",
-      "set q0 color '#ffffff' --on button --when variant:secondary --mode light",
-      "set q0 color '#ffffff' --on button --when variant:destructive --mode light",
+      "set q0 color '#ffffff' --on button --when variant:secondary --mode dark",
+      "set q0 color '#ffffff' --on button --when variant:ghost --mode dark",
+      "set q0 color '#ffffff' --on button --when variant:destructive --mode dark",
     ]);
   }, 240_000);
 });

@@ -740,7 +740,8 @@ of their parts, and are a button, an input or a form control's own part. A
 complex selector, which the editor's census does not measure, keeps its own
 height.
 
-A height set on a control, or on a group of them, is written as that size's
+A height set on a control, or on a group of them (a group that
+mixes controls with other parts keeps a plain height), is written as that size's
 token on the `controls` group: the size its `--when` names, `md` without one.
 It replaces the other heights set on controls at that size, and the result
 says so. A replaced height that was set for every size stays every control's
@@ -764,7 +765,8 @@ a file input's field) keeps Core's top and bottom padding, so a theme's
 padding never makes it taller than the other controls at its size: a padding
 set on it reaches only its sides, and a new top or bottom padding alone on it
 is refused. A file input's drop zone (mode `dropzone`) pads itself, so a top
-or bottom padding set on the file input reaches the drop zone. A control
+or bottom padding set on the file input reaches the drop zone. A picture's
+control height is one size token on `controls`. A control
 whose content is taller than its size's height keeps its content's height.
 
 Rejected: a fixed height on one control, which keeps it apart from the others at every size.

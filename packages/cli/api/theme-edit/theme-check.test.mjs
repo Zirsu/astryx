@@ -213,13 +213,19 @@ describe('experimental theme check', () => {
       expect(
         fill.problems.some(p => p.kind === 'part-text' && p.part === 'button'),
       ).toBe(true);
+      // The bar gives its text its own colors; a nav item with an opaque
+      // fill of its own inside it draws the bar's text on that fill.
       const bar = await check(
         themeFile('bar', READABLE, {
           'top-nav': {
             base: {
               '--color-text-primary': '#ffffff',
+              '--color-text-secondary': '#d0d0d0',
               backgroundColor: '#101010',
             },
+          },
+          'top-nav-item': {
+            base: {backgroundColor: 'light-dark(#f2f2f2, #2a2a2a)'},
           },
         }),
       );
@@ -244,7 +250,10 @@ describe('experimental theme check', () => {
       ).toBe(false);
       const groupLines = barFixed.fixed.filter(x => x.group);
       expect(groupLines.length).toBeGreaterThan(0);
-      expect(barFixed.fixed.every(x => !x.part)).toBe(true);
+      // (Its only part lines are the secondary text the palette lifts.)
+      expect(barFixed.fixed.every(x => !x.part || /lifted/.test(x.why))).toBe(
+        true,
+      );
       const text = fs.readFileSync(
         path.join(cwd, 'bar', 'barTheme.ts'),
         'utf8',

@@ -147,6 +147,7 @@ import {doc as themePaletteGenerateFn} from '../../../api/theme/themePaletteGene
  * @property {(file: string, cwd: string) => ((family: string) => boolean) | null | Promise<((family: string) => boolean) | null>} [loadedFonts] - Font families the app loads for a theme file that the file itself cannot say, so the build does not name them as unloaded.
  * @property {(file: string, cwd: string) => {name: string, reason: string} | null} [missingSource] - For a source file that is not there, this group's way to write it again, or null.
  * @property {(options: {targetPath?: string, overwrite?: boolean, cwd?: string}) => import('../../../api/theme/theme.type.mjs').ThemeTemplateResponse} [template] - This group's template write, in place of `themeTemplate`.
+ * @property {(files: string[], options: Record<string, unknown>) => Promise<unknown>} [traits] - The build command run with --traits (only a group whose build doc takes it): writes a new theme from traits in place of a build.
  */
 
 /** @type {ThemeCommandWords} */
@@ -1327,8 +1328,10 @@ function registerThemeCommands(theme, program, docs, words) {
   let release;
   const buildAction = async (
     /** @type {string[]} */ typedFiles,
-    /** @type {{out?: string, watch?: boolean, check?: boolean, iconsSpecifier?: string, family?: boolean, familyKey?: string}} */ options,
+    /** @type {{out?: string, watch?: boolean, check?: boolean, iconsSpecifier?: string, family?: boolean, familyKey?: string, traits?: string}} */ options,
   ) => {
+    if (options.traits !== undefined && words.traits)
+      return /** @type {any} */ (await words.traits(typedFiles, options));
     // A group may name the path a source builds under (an editor theme
     // reached through a link builds under its own path, which its
     // outputs' headers name).
@@ -1998,7 +2001,8 @@ function registerThemeCommands(theme, program, docs, words) {
     buildCli.hook('preAction', async (_, cmd) => {
       // Under --watch each rebuild runs on its own and takes the locks
       // itself; holding them for the whole watch would block every one.
-      if (cmd.opts().watch) return;
+      // A --traits run names a new theme, not a source to build.
+      if (cmd.opts().watch || cmd.opts().traits !== undefined) return;
       const o = cmd.opts();
       release = await words.hold?.(cmd.args, {
         cwd: process.cwd(),

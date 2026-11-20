@@ -308,4 +308,79 @@ describe('the badges dial', () => {
       shown.data.missed.some((/** @type {any} */ m) => m.part === 'badge'),
     ).toBe(true);
   }, 240_000);
+
+  it('leaves out every property the theme sets on the badge itself', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('owntext', {cwd, like: 'neutral'});
+    await themeEditSet('owntext', 'background-color', '#ffffff', {
+      cwd,
+      on: 'badge',
+    });
+    await themeEditSet('owntext', 'color', '#1a1a1a', {cwd, on: 'badge'});
+    await themeEditSet('owntext', 'border-color', '#1a1a1a', {
+      cwd,
+      on: 'badge',
+    });
+    await themeEditSet('owntext', 'color', '#2b2b2b', {
+      cwd,
+      on: 'badge',
+      when: 'variant:blue',
+    });
+    const r = /** @type {any} */ (
+      await themeEditSet('owntext', 'badges', 'outline', {cwd})
+    );
+    for (const v of ['error', 'teal']) {
+      const body = ruleFor('owntext', v);
+      expect(body, v).not.toMatch(/(^|;)\s*color:\s*var\(--_button-fill/);
+      // (A border color brings its own border to the badge: the style's
+      // line is the theme's there.)
+      expect(body, v).not.toMatch(/border-(style|width):\s*(solid|1px)/);
+      expect(body, v).not.toMatch(/border-color:\s*currentColor/);
+      expect(body, v).not.toMatch(/--_button-on-fill/);
+    }
+    expect(ruleFor('owntext', 'blue')).toMatch(/(^|;)\s*color:\s*#2b2b2b/);
+    // The colors checked are the colors drawn: the theme's own text.
+    expect(JSON.stringify(r.data.newProblems ?? [])).not.toMatch(
+      /text in badge/,
+    );
+  }, 240_000);
+
+  it("keeps the style's fill in the mode a one-mode fill leaves", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('nightfill', {cwd, like: 'neutral'});
+    await themeEditSet('nightfill', 'background-color', '#222222', {
+      cwd,
+      on: 'badge',
+      mode: 'dark',
+    });
+    await themeEditSet('nightfill', 'badges', 'solid', {cwd});
+    const saved = fs.readFileSync(
+      path.join(cwd, 'themes', 'nightfill', 'nightfill.settings.ts'),
+      'utf8',
+    );
+    const at = saved.indexOf('"variant:teal"');
+    const teal = saved.slice(at, saved.indexOf('"variant:', at + 1));
+    // The style's fill is written for light only; dark keeps the theme's.
+    expect(teal).toMatch(
+      /"@light":\s*\{[^}]*"backgroundColor": "var\(--color-text-teal\)"/,
+    );
+    expect(teal).toMatch(/"@dark":\s*\{[^}]*"backgroundColor": "#222222"/);
+    expect(teal.match(/var\(--color-text-teal\)/g)?.length).toBe(1);
+  }, 240_000);
+
+  it('names the badges that take a fallback because their own colors do not read', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('night', {cwd, like: 'gothic'});
+    const r = /** @type {any} */ (
+      await themeEditSet('night', 'badges', 'outline', {cwd})
+    );
+    const note = JSON.stringify(r.data).match(
+      /the ([a-z, ]+) badges draw the primary text inside a line of their color/,
+    );
+    expect(note).toBeTruthy();
+    for (const v of String(note?.[1]).split(', '))
+      expect(ruleFor('night', v), v).toMatch(
+        /var\(--_button-fill, var\(--color-text-primary\)\)/,
+      );
+  }, 240_000);
 });

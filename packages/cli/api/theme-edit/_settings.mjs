@@ -4518,7 +4518,10 @@ const BADGE_HUES = /** @type {const} */ ([
  * The colors a badge style draws a status or category variant in, from the
  * first pair that reads in every mode: text at 4.5:1 on its fill, the fill
  * over the page. The fill is null where the badge has no fill of its own.
- * @typedef {{fill: string | null, text: string, line?: boolean}} BadgePair
+ * `kept` marks the pair a variant falls back to when no color of the style
+ * reads: Core's own tint (solid), or the primary text inside a line of its
+ * hue (outline).
+ * @typedef {{fill: string | null, text: string, line?: boolean, kept?: boolean}} BadgePair
  */
 
 /**
@@ -4539,7 +4542,7 @@ function badgePairs(style, variant) {
     return [
       {fill: null, text: `--color-text-${role}`, line: true},
       {fill: null, text: `--color-icon-${role}`, line: true},
-      {fill: null, text: '--color-text-primary'},
+      {fill: null, text: '--color-text-primary', kept: true},
     ];
   }
   const h = variant;
@@ -4550,13 +4553,13 @@ function badgePairs(style, variant) {
       {fill: `--color-icon-${h}`, text: '--color-background-body'},
       {fill: `--color-icon-${h}`, text: '--color-text-primary'},
       {fill: `--color-border-${h}`, text: '--color-text-primary'},
-      {fill: `--color-background-${h}`, text: `--color-text-${h}`},
+      {fill: `--color-background-${h}`, text: `--color-text-${h}`, kept: true},
     ];
   if (style === 'outline')
     return [
       {fill: null, text: `--color-text-${h}`, line: true},
       {fill: null, text: `--color-icon-${h}`, line: true},
-      {fill: null, text: '--color-text-primary'},
+      {fill: null, text: '--color-text-primary', kept: true},
     ];
   return [];
 }
@@ -4575,6 +4578,85 @@ function badgePairs(style, variant) {
  * @returns {Record<string, Record<string, string>>}
  */
 export function badgeLooks(style, colors = null) {
+  /** @type {Record<string, Record<string, string>>} */
+  const out = {};
+  for (const [variant, pair] of Object.entries(badgeChoices(style, colors))) {
+    const opaque = style === 'solid';
+    out[variant] = {
+      backgroundColor: opaque
+        ? `var(${pair.fill})`
+        : `var(--_button-on-fill, ${pair.fill ? `var(${pair.fill})` : 'transparent'})`,
+      color: opaque
+        ? `var(${pair.text})`
+        : `var(--_button-fill, var(${pair.text}))`,
+      ...(style === 'outline'
+        ? {
+            borderStyle: 'solid',
+            borderWidth: '1px',
+            borderColor: pair.line
+              ? 'currentColor'
+              : `var(--color-border-${/** @type {Record<string, string>} */ (BADGE_STATUS)[variant] ?? variant})`,
+          }
+        : {}),
+    };
+  }
+  return out;
+}
+
+/**
+ * The variants a badge style cannot draw in its own colors on these colors,
+ * each drawn in its fallback pair instead: a solid one keeps Core's tint, an
+ * outline one draws the primary text inside a line of its hue.
+ * @param {string} style solid, soft or outline
+ * @param {{light: Record<string, string>, dark: Record<string, string>} | null} [colors]
+ * @returns {string[]}
+ */
+export function badgeKept(style, colors = null) {
+  return Object.entries(badgeChoices(style, colors))
+    .filter(([, pair]) => pair.kept)
+    .map(([variant]) => variant);
+}
+
+/**
+ * The properties the theme sets on the badge itself, as longhands, for every
+ * variant or for one, in a mode, with no state: the badge style leaves them
+ * to the theme there.
+ * @param {Ctx} ctx
+ * @param {ThemeData} data
+ * @param {string} variant
+ * @param {'light' | 'dark'} mode
+ * @returns {Set<string>}
+ */
+function badgeOwnProperties(ctx, data, variant, mode) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const x of data.settings)
+    if (
+      x.source === 'property' &&
+      !x.state &&
+      (!x.mode || x.mode === mode) &&
+      (x.when == null || x.when === `variant:${variant}`) &&
+      !!x.on &&
+      partsOf(ctx, x).includes('badge')
+    ) {
+      const prop = kebab(x.thing);
+      out.add(prop);
+      for (const l of longhandsOf(prop)) out.add(l);
+    }
+  return out;
+}
+
+/** A CSS property as a style key. @param {string} prop */
+const camelProp = prop => prop.replace(/-([a-z])/g, (_m, c) => c.toUpperCase());
+
+/**
+ * The pair each status and category variant takes in a badge style: the
+ * first that reads in every mode, else the preferred one.
+ * @param {string} style
+ * @param {{light: Record<string, string>, dark: Record<string, string>} | null} colors
+ * @returns {Record<string, BadgePair>}
+ */
+function badgeChoices(style, colors) {
   /** A token as one color in a mode. @param {'light' | 'dark'} m @param {string} token */
   const valueOf = (m, token) => {
     let x = `var(${token})`;
@@ -4606,30 +4688,12 @@ export function badgeLooks(style, colors = null) {
         g => ratio(compositeOver(text, alphaOf(textValue), g), g) >= 4.5,
       );
     });
-  /** @type {Record<string, Record<string, string>>} */
+  /** @type {Record<string, BadgePair>} */
   const out = {};
   for (const variant of [...Object.keys(BADGE_STATUS), ...BADGE_HUES]) {
     const pairs = badgePairs(style, variant);
     const pair = pairs.find(reads) ?? pairs[0];
-    if (!pair) continue;
-    const opaque = style === 'solid';
-    out[variant] = {
-      backgroundColor: opaque
-        ? `var(${pair.fill})`
-        : `var(--_button-on-fill, ${pair.fill ? `var(${pair.fill})` : 'transparent'})`,
-      color: opaque
-        ? `var(${pair.text})`
-        : `var(--_button-fill, var(${pair.text}))`,
-      ...(style === 'outline'
-        ? {
-            borderStyle: 'solid',
-            borderWidth: '1px',
-            borderColor: pair.line
-              ? 'currentColor'
-              : `var(--color-border-${/** @type {Record<string, string>} */ (BADGE_STATUS)[variant] ?? variant})`,
-          }
-        : {}),
-    };
+    if (pair) out[variant] = pair;
   }
   return out;
 }
@@ -7362,26 +7426,45 @@ export function compileTheme(ctx, data, base) {
             flexShrink: '0',
           });
       } else if (s.thing === 'badges') {
-        // (A fill the theme sets on the badge itself is its own: the
-        // style's fill never covers it.)
-        const ownFill = data.settings.some(
-          x =>
-            x.source === 'property' &&
-            !x.state &&
-            !x.when &&
-            /^background(-color)?$/.test(kebab(x.thing)) &&
-            !!x.on &&
-            partsOf(ctx, x).includes('badge'),
-        );
+        // A property the theme sets on the badge itself, for every variant
+        // or for one, is its own: the style leaves it out in each mode the
+        // setting covers, and writes only the longhands it leaves.
         for (const [variant, look] of Object.entries(
           badgeLooks(String(s.value), base),
         )) {
-          const {backgroundColor, ...rest} = look;
-          Object.assign(
-            block({...s, mode: undefined, when: `variant:${variant}`}, 'badge'),
-            ownFill ? rest : {backgroundColor, ...rest},
-          );
+          const at = {...s, mode: undefined, when: `variant:${variant}`};
+          /** @type {Record<string, string>} */
+          const both = {};
+          /** @type {Record<'light' | 'dark', Record<string, string>>} */
+          const one = {light: {}, dark: {}};
+          for (const [prop, v] of Object.entries(look)) {
+            const all = longhandsOf(kebab(prop));
+            const full = all.size ? [...all] : [kebab(prop)];
+            const left = /** @type {const} */ (['light', 'dark']).map(m => {
+              const own = badgeOwnProperties(ctx, data, variant, m);
+              return full.filter(l => !own.has(l));
+            });
+            if (left.every(l => l.length === full.length)) both[prop] = v;
+            else
+              for (const [i, m] of /** @type {const} */ ([
+                'light',
+                'dark',
+              ]).entries())
+                if (left[i].length === full.length) one[m][prop] = v;
+                else for (const l of left[i]) one[m][camelProp(l)] = v;
+          }
+          if (Object.keys(both).length) Object.assign(block(at, 'badge'), both);
+          for (const m of /** @type {const} */ (['light', 'dark']))
+            if (Object.keys(one[m]).length)
+              Object.assign(modeBlock(at, 'badge', m), one[m]);
         }
+        const kept = badgeKept(String(s.value), base);
+        if (kept.length)
+          (ctx.compileNotes ??= []).push(
+            s.value === 'solid'
+              ? `badges solid: no strong color of their own reads on this base, so the ${kept.join(', ')} badges keep their tint`
+              : `badges outline: their own text color does not read on this base, so the ${kept.join(', ')} badges draw the primary text inside a line of their color`,
+          );
       } else if (s.thing === 'type') {
         const T = TYPE_STYLES[s.value];
         theme.typography ??= {};

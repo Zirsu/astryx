@@ -738,14 +738,18 @@ so they change together and their text still reads on them. `solid` fills
 each status badge with its status color, with text in the status's on-color,
 and fills each category badge with a strong color of its hue, with text in
 the page color or the primary text color. `soft` draws each status badge as a
-light tint of its color, with text in that tint's on-color. `outline` draws
-each status and category badge as a thin line in its text color, with that
-text, on the surface it sits on. Each variant takes the first of its colors
-that reads at 4.5:1 in every mode of the theme's base; `show` names a variant
+light tint of its color, with text in that tint's on-color; the category
+badges keep their look. `outline` draws each status and category badge as a
+thin line in its text color, with that text, on the surface it sits on. Each
+variant takes the first of its colors that reads at 4.5:1 in every mode of
+the theme's base. A variant none of whose own colors read takes a fallback,
+and the `set` result names it: in `solid` it keeps its tint; in `outline` it
+draws the primary text inside a line of its color. `show` names a variant
 that still does not read, with the line that fixes it. A badge without a
 solid fill takes a filled button's colors inside that button, as Core's
-neutral badge does. The neutral badge keeps Core's look, and a fill the theme
-sets on the badge itself stays.
+neutral badge does. The neutral badge keeps Core's look. A property the theme
+sets on the badge itself, for every variant or for one, stays in each mode it
+is set for: the style writes only what the theme leaves.
 
 `how` reads a badge style said alone (soft, outlined or filled badges, tags
 or chips) as this setting. A badge is a small box, so its corners follow the

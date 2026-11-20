@@ -76,7 +76,6 @@ import {
   setsControlHeight,
   CONTROL_SIZES,
   partHasWhen,
-  namesControls,
   growsWithContent,
   variantsNotGrowing,
   loadTheme,
@@ -6654,8 +6653,10 @@ async function changeOnce(
           x =>
             x !== s &&
             keyOf(x) !== keyOf(s) &&
-            setsControlHeight(ctx, x, sharedHeight.size) &&
-            namesControls(ctx, String(x.on)),
+            // (A height on a group that mixes controls with other parts
+            // reaches its controls too: it gives way there, and stays on
+            // the other parts.)
+            setsControlHeight(ctx, x, sharedHeight.size),
         )
       : [];
   // A replaced height set for every size stays every control's height at

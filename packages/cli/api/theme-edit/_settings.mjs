@@ -4789,13 +4789,22 @@ export function controlHeightSplits(ctx, data, resolved) {
     setting,
     ...v,
     // A height set on a part that is not a control keeps to its part
-    // (--only); one set on controls becomes every control's height.
+    // (--only); one set on controls becomes every control's height. One set
+    // on a group that mixes controls with other parts is joined to the
+    // others on a control it reaches.
     line: /** @type {Setting} */ ({
       thing: setting.source === 'token' ? 'height' : setting.thing,
       value: String(setting.value),
       source: 'property',
-      on: String(setting.on),
-      ...(namesControls(ctx, String(setting.on)) ? {} : {only: true}),
+      on:
+        groupsOf(ctx)[String(setting.on)] &&
+        !namesControls(ctx, String(setting.on))
+          ? (v.reaches[0] ?? String(setting.on))
+          : String(setting.on),
+      ...(namesControls(ctx, String(setting.on)) ||
+      groupsOf(ctx)[String(setting.on)]
+        ? {}
+        : {only: true}),
       ...(setting.when ? {when: setting.when} : {}),
       ...(setting.source === 'token'
         ? {when: `size:${/^--size-element-(\w+)$/.exec(setting.thing)?.[1]}`}

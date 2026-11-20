@@ -958,7 +958,7 @@ export function missedSteps(ctx, data, res, base) {
         {
           thing: split.line.thing,
           value: String(split.line.value),
-          on: split.part,
+          on: String(split.line.on),
           ...(split.line.when ? {when: split.line.when} : {}),
           ...(split.line.only ? {only: true} : {}),
           ...(split.line.mode ? {mode: split.line.mode} : {}),

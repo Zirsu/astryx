@@ -755,4 +755,33 @@ describe('one control height per size', () => {
     ]);
     for (const x of settings) expect(x.only).toBeUndefined();
   }, 240_000);
+
+  it("a control height replaces a mixed group's plain height on its controls, which show joins without --only", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('mixshow', {cwd, like: 'neutral'});
+    await themeEditSet('mixshow', 'height', '30px', {cwd, on: 'accent-fills'});
+    const misses = await heightMisses('mixshow');
+    expect(misses.length).toBeGreaterThan(0);
+    for (const m of misses) {
+      expect(m.line).not.toMatch(/--only/);
+      expect(m.line).not.toMatch(/--on accent-fills/);
+    }
+    await themeEditSet('mixshow', 'height', '31px', {cwd, on: 'button'});
+    const settings = saved('mixshow').settings;
+    expect(settings).toContainEqual(
+      expect.objectContaining({
+        thing: '--size-element-md',
+        value: '31px',
+        on: 'controls',
+      }),
+    );
+    expect(
+      settings.some((/** @type {any} */ x) => x.on === 'accent-fills'),
+    ).toBe(false);
+    // The parts of the group that are not controls keep its height.
+    expect(settings).toContainEqual(
+      expect.objectContaining({thing: 'height', value: '30px'}),
+    );
+    expect(partsSetting('mixshow', 'height', '30px')).not.toContain('button');
+  }, 240_000);
 });

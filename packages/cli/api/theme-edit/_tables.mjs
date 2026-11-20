@@ -662,6 +662,13 @@ export const DIALS = wordTable({
     examples: ['set my buttons outline', 'set my buttons caps'],
     words: 'cta solid outline outlined soft tint caps uppercase filled',
   },
+  badges: {
+    help: "The badge style, the status and category badges together, in the theme's own status and category colors; the neutral badge keeps its look. solid: each badge filled with a strong color of its own, its text in the status's on-color, the page color or the primary text color. soft: each status badge a light tint of its color with text in that tint's on-color. outline: each badge a thin line in its text color, with that text, on the surface it sits on. Each badge takes the first of its colors that reads at 4.5:1; show names one that still does not. Corners come from the corners dial (corners <value> --on badge).",
+    values: 'solid|soft|outline',
+    examples: ['set my badges soft', 'set my badges outline'],
+    words:
+      'badge badges tag tags label labels chip chips status solid filled soft tint tinted outline outlined',
+  },
   type: {
     help: 'The type personality: how far headings step up from body text and how they are set. compact: small steps (x1.15), semibold. standard: the default (x1.2). editorial: bigger steps (x1.3), tight tracking, semibold. display: big steps (x1.4), heavy weight, tighter tracking (a marketing feel). Text below the base size keeps its standard sizes, so small text stays readable. Works with text-size; a headings setting keeps its weight or tracking whatever the order. Phones (touch screens below 1024px wide) keep the base theme reading sizes.',
     values: Object.keys(TYPE_STYLES).join('|'),

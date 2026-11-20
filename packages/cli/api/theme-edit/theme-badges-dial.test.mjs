@@ -1,0 +1,311 @@
+// Copyright (c) Meta Platforms, Inc. and affiliates.
+
+/**
+ * @file The badges dial sets every Badge variant together in the theme's
+ * own status and category colors: solid, soft or outline. A badge is a
+ * small box, so the corners dial reaches it as it reaches a button, unless
+ * the corners are pill. Against a real bundled base theme.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
+import {
+  themeEditHow,
+  themeEditNew,
+  themeEditSet,
+  themeEditShow,
+} from './theme-edit.mjs';
+import {
+  makeLinkedFixture,
+  removeLinkedFixture,
+} from '../../test-utils/linked-fixture.mjs';
+import {FIXTURE_PACKAGES} from '../../test-utils/base-theme-fixture.mjs';
+import {installRealBaseThemes} from '../../test-utils/real-base-themes.mjs';
+
+vi.mock('./_preview.mjs', async importOriginal =>
+  (await import('../../test-utils/theme-render-stub.mjs')).stubRenders(
+    await importOriginal(),
+  ),
+);
+
+/** @type {string} */
+let cwd;
+
+/** Why a bundled theme could not be built here, when it could not. */
+let unbuilt = '';
+
+beforeAll(async () => {
+  cwd = makeLinkedFixture('astryx-theme-badges-dial-', FIXTURE_PACKAGES);
+  unbuilt = await installRealBaseThemes(cwd, [
+    'neutral',
+    'chocolate',
+    'gothic',
+    'y2k',
+  ]);
+}, 300_000);
+
+afterAll(() => {
+  if (cwd) removeLinkedFixture(cwd);
+});
+
+/** @param {import('vitest').TestContext} ctx */
+const needBases = ctx => {
+  if (!unbuilt) return false;
+  console.warn(`skipped: ${unbuilt}`);
+  ctx.skip();
+  return true;
+};
+
+/**
+ * The declarations of each badge rule in the built CSS, by its selector.
+ * @param {string} slug
+ * @returns {Array<{selector: string, body: string}>}
+ */
+const badgeRules = slug =>
+  [
+    ...fs
+      .readFileSync(path.join(cwd, 'themes', slug, `${slug}.css`), 'utf8')
+      .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+  ]
+    .filter(m => /\.astryx-badge\b/.test(m[1]))
+    .map(m => ({selector: m[1].trim(), body: m[2]}));
+
+/** @param {string} slug @param {string} variant */
+const ruleFor = (slug, variant) =>
+  badgeRules(slug)
+    .filter(r => r.selector.includes(`"${variant}"`))
+    .map(r => r.body)
+    .join(';');
+
+describe('the badges dial', () => {
+  it('soft draws each status badge as a tint of its color', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('soft', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditSet('soft', 'badges', 'soft', {cwd})
+    );
+    expect(r.data.newProblems).toEqual([]);
+    expect(ruleFor('soft', 'success')).toMatch(
+      /background-color:\s*var\(--_button-on-fill, var\(--color-success-muted\)\)/,
+    );
+    expect(ruleFor('soft', 'success')).toMatch(
+      /color:\s*var\(--_button-fill, var\(--color-on-success-muted\)\)/,
+    );
+  }, 240_000);
+
+  it('outline draws every badge as a line in its text color', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('line', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditSet('line', 'badges', 'outline', {cwd})
+    );
+    expect(r.data.newProblems).toEqual([]);
+    for (const v of ['error', 'blue']) {
+      const body = ruleFor('line', v);
+      expect(body).toMatch(
+        /background-color:\s*var\(--_button-on-fill, transparent\)/,
+      );
+      expect(body).toMatch(/border-color:\s*currentColor/);
+      expect(body).toMatch(
+        new RegExp(
+          `color:\\s*var\\(--_button-fill, var\\(--color-text-${v}\\)\\)`,
+        ),
+      );
+    }
+  }, 240_000);
+
+  it('solid fills each badge with its color, its text in the page color or the status text color', async ctx => {
+    if (needBases(ctx)) return;
+    // Chocolate's category tints are see-through: a tint is never the text.
+    await themeEditNew('fill', {cwd, like: 'chocolate'});
+    const r = /** @type {any} */ (
+      await themeEditSet('fill', 'badges', 'solid', {cwd})
+    );
+    expect(r.data.newProblems).toEqual([]);
+    expect(ruleFor('fill', 'teal')).toMatch(
+      /background-color:\s*var\(--color-text-teal\)/,
+    );
+    expect(ruleFor('fill', 'teal')).toMatch(
+      /(^|;)\s*color:\s*var\(--color-background-body\)/,
+    );
+    expect(ruleFor('fill', 'info')).toMatch(
+      /background-color:\s*var\(--color-info\)/,
+    );
+    expect(ruleFor('fill', 'info')).toMatch(/color:\s*var\(--color-on-info\)/);
+  }, 240_000);
+
+  it("leaves the neutral badge as Core draws it, which takes a button's colors inside a button", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('plain', {cwd, like: 'neutral'});
+    const before = ruleFor('plain', 'neutral');
+    for (const style of ['solid', 'soft', 'outline']) {
+      await themeEditSet('plain', 'badges', style, {cwd});
+      expect(ruleFor('plain', 'neutral'), style).toBe(before);
+    }
+  }, 240_000);
+
+  it('picks colors that read on a base whose hue text is dark in both modes', async ctx => {
+    if (needBases(ctx)) return;
+    // Gothic draws its hue text dark: on its page in dark mode, or as a fill
+    // under the page color, that text would not read.
+    await themeEditNew('dusk', {cwd, like: 'gothic'});
+    for (const style of ['solid', 'outline']) {
+      const r = /** @type {any} */ (
+        await themeEditSet('dusk', 'badges', style, {cwd})
+      );
+      expect(JSON.stringify(r.data.newProblems ?? []), style).not.toMatch(
+        /text in badge/,
+      );
+    }
+  }, 240_000);
+
+  it('keeps a fill the theme sets on the badge itself', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('ownfill', {cwd, like: 'neutral'});
+    await themeEditSet('ownfill', 'background-color', '#222222', {
+      cwd,
+      on: 'badge',
+    });
+    await themeEditSet('ownfill', 'badges', 'solid', {cwd});
+    expect(ruleFor('ownfill', 'teal')).not.toMatch(
+      /background-color:\s*var\(--color-text-teal\)/,
+    );
+    expect(ruleFor('ownfill', 'teal')).toMatch(/background-color:\s*#222222/);
+  }, 240_000);
+
+  it('checks the colors that win on each badge, and a fix for one leaves the others checked', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('dark', {cwd, like: 'neutral'});
+    await themeEditSet('dark', 'background-color', '#111111', {
+      cwd,
+      on: 'badge',
+    });
+    const r = /** @type {any} */ (
+      await themeEditSet('dark', 'badges', 'outline', {cwd})
+    );
+    /** @param {any[]} list */
+    const badgeLines = list =>
+      list
+        .map((/** @type {any} */ p) => `${p.problem ?? p.text} ${p.fix ?? ''}`)
+        .filter((/** @type {string} */ p) => /text in badge/.test(p));
+    const first = badgeLines(r.data.newProblems ?? []);
+    expect(first.length).toBeGreaterThan(1);
+    const variant = /--when variant:([a-z]+)/.exec(first[0])?.[1];
+    const color = /color '([^']+)'/.exec(first[0])?.[1];
+    const mode = /--mode (light|dark)/.exec(first[0])?.[1];
+    const after = /** @type {any} */ (
+      await themeEditSet('dark', 'color', String(color), {
+        cwd,
+        on: 'badge',
+        when: `variant:${variant}`,
+        ...(mode ? {mode} : {}),
+      })
+    );
+    expect(after.data.setting).toBeTruthy();
+    // The other badges that do not read are still named.
+    const shown = JSON.stringify(
+      /** @type {any} */ (await themeEditShow('dark', {cwd})).data,
+    );
+    const named = [...shown.matchAll(/variant ([a-z]+), badges outline/g)].map(
+      m => m[1],
+    );
+    expect(named.length).toBeGreaterThan(0);
+    expect(named).not.toContain(variant);
+  }, 240_000);
+
+  it('is whole-theme: --on is refused', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('scoped', {cwd, like: 'neutral'});
+    await expect(
+      themeEditSet('scoped', 'badges', 'soft', {cwd, on: 'card'}),
+    ).rejects.toThrow(/drop --on/);
+  }, 240_000);
+
+  it('how answers a badge style with the dial', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('asked', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditHow('outlined status badges', {cwd, theme: 'asked'})
+    );
+    expect(JSON.stringify(r.data)).toMatch(/set asked badges outline/);
+    // An ask that says more than the style is answered for what it says.
+    for (const ask of [
+      'soft shadows on badges',
+      'solid borders on tags',
+      'filled pill badges',
+      'soft pink badges',
+    ]) {
+      const more = /** @type {any} */ (
+        await themeEditHow(ask, {cwd, theme: 'asked'})
+      );
+      expect(JSON.stringify(more.data), ask).not.toMatch(/set asked badges /);
+    }
+  }, 240_000);
+
+  it('corners reach badges as small boxes, and pill corners leave them pills', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('box', {cwd, like: 'neutral'});
+    await themeEditSet('box', 'corners', '4px', {cwd});
+    expect(
+      badgeRules('box')
+        .map(r => r.body)
+        .join(';'),
+    ).toMatch(/border-radius:\s*var\(--radius-element\)/);
+    await themeEditSet('box', 'corners', 'pill', {cwd});
+    expect(
+      badgeRules('box')
+        .map(r => r.body)
+        .join(';'),
+    ).not.toMatch(/border-radius:\s*var\(--radius-element\)/);
+  }, 240_000);
+
+  it('a container radius alone leaves badges round, as it leaves buttons', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('panels', {cwd, like: 'neutral'});
+    await themeEditSet('panels', '--radius-container', '16px', {cwd});
+    const shown = /** @type {any} */ (await themeEditShow('panels', {cwd}));
+    expect(
+      shown.data.missed.filter((/** @type {any} */ m) => m.part === 'badge'),
+    ).toEqual([]);
+  }, 240_000);
+
+  it("a badge style said beside another part's style takes the word next to the badges", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('pair', {cwd, like: 'neutral'});
+    for (const ask of [
+      'solid buttons and soft badges',
+      'solid cards and soft badges',
+      'outline buttons and soft badges',
+    ]) {
+      const r = /** @type {any} */ (
+        await themeEditHow(ask, {cwd, theme: 'pair'})
+      );
+      const text = JSON.stringify(r.data);
+      expect(text, ask).toMatch(/set pair badges soft/);
+      expect(text, ask).not.toMatch(/set pair badges (solid|outline)/);
+    }
+  }, 240_000);
+
+  it('a badge the base theme rounds itself keeps its shape under rounder corners', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('pop', {cwd, like: 'y2k'});
+    await themeEditSet('pop', 'corners', 'large', {cwd});
+    expect(
+      badgeRules('pop')
+        .map(r => r.body)
+        .join(';'),
+    ).not.toMatch(/border-radius:\s*var\(--radius-element\)/);
+  }, 240_000);
+
+  it('pill corners with square element corners still list the round badge', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('sq', {cwd, like: 'neutral'});
+    await themeEditSet('sq', 'corners', 'pill', {cwd});
+    await themeEditSet('sq', '--radius-element', '0px', {cwd});
+    const shown = /** @type {any} */ (await themeEditShow('sq', {cwd}));
+    expect(
+      shown.data.missed.some((/** @type {any} */ m) => m.part === 'badge'),
+    ).toBe(true);
+  }, 240_000);
+});

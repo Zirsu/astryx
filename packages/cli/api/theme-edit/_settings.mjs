@@ -4493,6 +4493,147 @@ export function groupsOf(ctx) {
 
 export {GROUP_ROLES};
 
+/** Badge's status variants, each with the role its colors are named for. */
+const BADGE_STATUS = /** @type {const} */ ({
+  info: 'info',
+  success: 'success',
+  warning: 'warning',
+  error: 'error',
+});
+
+/** Badge's category variants, each named for its hue. */
+const BADGE_HUES = /** @type {const} */ ([
+  'blue',
+  'cyan',
+  'green',
+  'orange',
+  'pink',
+  'purple',
+  'red',
+  'teal',
+  'yellow',
+]);
+
+/**
+ * The colors a badge style draws a status or category variant in, from the
+ * first pair that reads in every mode: text at 4.5:1 on its fill, the fill
+ * over the page. The fill is null where the badge has no fill of its own.
+ * @typedef {{fill: string | null, text: string, line?: boolean}} BadgePair
+ */
+
+/**
+ * The candidate pairs for one variant in a badge style, the preferred first.
+ * @param {string} style solid, soft or outline
+ * @param {string} variant
+ * @returns {BadgePair[]}
+ */
+function badgePairs(style, variant) {
+  const role = /** @type {Record<string, string>} */ (BADGE_STATUS)[variant];
+  if (role) {
+    if (style === 'solid')
+      return [{fill: `--color-${role}`, text: `--color-on-${role}`}];
+    if (style === 'soft')
+      return [
+        {fill: `--color-${role}-muted`, text: `--color-on-${role}-muted`},
+      ];
+    return [
+      {fill: null, text: `--color-text-${role}`, line: true},
+      {fill: null, text: `--color-icon-${role}`, line: true},
+      {fill: null, text: '--color-text-primary'},
+    ];
+  }
+  const h = variant;
+  if (style === 'solid')
+    return [
+      {fill: `--color-text-${h}`, text: '--color-background-body'},
+      {fill: `--color-text-${h}`, text: '--color-text-primary'},
+      {fill: `--color-icon-${h}`, text: '--color-background-body'},
+      {fill: `--color-icon-${h}`, text: '--color-text-primary'},
+      {fill: `--color-border-${h}`, text: '--color-text-primary'},
+      {fill: `--color-background-${h}`, text: `--color-text-${h}`},
+    ];
+  if (style === 'outline')
+    return [
+      {fill: null, text: `--color-text-${h}`, line: true},
+      {fill: null, text: `--color-icon-${h}`, line: true},
+      {fill: null, text: '--color-text-primary'},
+    ];
+  return [];
+}
+
+/**
+ * What each Badge variant draws in a badge style, as the badge's own rule
+ * for that variant, in the theme's status and category colors. Each
+ * variant takes the first pair of colors that reads in every mode, measured
+ * on the colors given (the base theme's, with the theme's own); a pair that
+ * reads nowhere is the preferred one, and `show` names it. Where the fill
+ * is see-through or none, a badge inside a filled button takes the
+ * button's colors as Core's neutral badge does, so it reads there too. The
+ * neutral badge keeps Core's look.
+ * @param {string} style solid, soft or outline
+ * @param {{light: Record<string, string>, dark: Record<string, string>} | null} [colors]
+ * @returns {Record<string, Record<string, string>>}
+ */
+export function badgeLooks(style, colors = null) {
+  /** A token as one color in a mode. @param {'light' | 'dark'} m @param {string} token */
+  const valueOf = (m, token) => {
+    let x = `var(${token})`;
+    for (let i = 0; i < 6; i++) {
+      const ref = /^var\(\s*(--[\w-]+)\s*(?:,\s*(.*))?\)$/s.exec(x.trim());
+      if (!ref) break;
+      x = String(colors?.[m]?.[ref[1]] ?? ref[2] ?? '');
+    }
+    return x;
+  };
+  /** @param {BadgePair} pair */
+  const reads = pair =>
+    !colors ||
+    /** @type {const} */ (['light', 'dark']).every(m => {
+      const page = parseColor(valueOf(m, '--color-background-body'));
+      if (!page) return true;
+      const surface = parseColor(valueOf(m, '--color-background-surface'));
+      const fillValue = pair.fill ? valueOf(m, pair.fill) : '';
+      const fill = fillValue ? parseColor(fillValue) : null;
+      const a = fill ? alphaOf(fillValue) : 0;
+      // (A fill that is see-through or none shows the page or a surface.)
+      const grounds = [page, ...(a < 1 && surface ? [surface] : [])].map(u =>
+        fill && a > 0 ? compositeOver(fill, a, u) : u,
+      );
+      const textValue = valueOf(m, pair.text);
+      const text = parseColor(textValue);
+      if (!text) return true;
+      return grounds.every(
+        g => ratio(compositeOver(text, alphaOf(textValue), g), g) >= 4.5,
+      );
+    });
+  /** @type {Record<string, Record<string, string>>} */
+  const out = {};
+  for (const variant of [...Object.keys(BADGE_STATUS), ...BADGE_HUES]) {
+    const pairs = badgePairs(style, variant);
+    const pair = pairs.find(reads) ?? pairs[0];
+    if (!pair) continue;
+    const opaque = style === 'solid';
+    out[variant] = {
+      backgroundColor: opaque
+        ? `var(${pair.fill})`
+        : `var(--_button-on-fill, ${pair.fill ? `var(${pair.fill})` : 'transparent'})`,
+      color: opaque
+        ? `var(${pair.text})`
+        : `var(--_button-fill, var(${pair.text}))`,
+      ...(style === 'outline'
+        ? {
+            borderStyle: 'solid',
+            borderWidth: '1px',
+            borderColor: pair.line
+              ? 'currentColor'
+              : `var(--color-border-${/** @type {Record<string, string>} */ (BADGE_STATUS)[variant] ?? variant})`,
+          }
+        : {}),
+    };
+  }
+  return out;
+}
+
 /**
  * A part name or a group's members.
  * @param {{project: any, C?: any}} ctx
@@ -7059,15 +7200,20 @@ export function compileTheme(ctx, data, base) {
             putTok(token, ctx.keepRadii?.[token] ?? derived(token));
           // Square corners square every pill that is a styling choice (a
           // badge, a progress track, a switch's track): its corners read the
-          // element radius, which is 0 there. A circle (an avatar, a
-          // switch's thumb) keeps its shape, and a part given corners of its
-          // own keeps them.
-          if (
-            /^(?:square|0px)$/.test(cornersPlain(String(s.value)) ?? '') &&
-            !data.settings.some(x => x.thing === '--radius-full' && !x.on)
-          )
+          // element radius, which is 0 there. A badge is a small box, so at
+          // any corners but pill its corners follow the element corners, as
+          // a button's do. A circle (an avatar, a switch's thumb) keeps its
+          // shape, and a part given corners of its own keeps them.
+          const plain = cornersPlain(String(s.value)) ?? '';
+          if (!data.settings.some(x => x.thing === '--radius-full' && !x.on))
             for (const t of pillShapes(ctx.C).pills)
               if (
+                (t === 'badge'
+                  ? // (A badge the base theme rounds itself keeps its shape.)
+                    plain !== 'pill' &&
+                    (/^(?:square|0px)$/.test(plain) ||
+                      !baseWritesRadius(t, undefined))
+                  : /^(?:square|0px)$/.test(plain)) &&
                 ctx.project.target.has(t) &&
                 !data.settings.some(
                   x =>
@@ -7085,8 +7231,8 @@ export function compileTheme(ctx, data, base) {
           // dial token the part reads (a length, or a token the dial never
           // moves, such as --radius-full) would keep it over the dial: the
           // rule is given that dial token, so the part follows the dial. A
-          // part Core rounds with a token the dial never moves (a badge's
-          // --radius-full) keeps its base radius.
+          // part Core rounds with a token the dial never moves (a switch
+          // track's --radius-full) keeps its base radius.
           for (const [t, when, radius] of baseRadii(
             /** @type {{components?: Record<string, any>}} */ (base),
           )) {
@@ -7215,6 +7361,27 @@ export function compileTheme(ctx, data, base) {
             fontWeight: '700',
             flexShrink: '0',
           });
+      } else if (s.thing === 'badges') {
+        // (A fill the theme sets on the badge itself is its own: the
+        // style's fill never covers it.)
+        const ownFill = data.settings.some(
+          x =>
+            x.source === 'property' &&
+            !x.state &&
+            !x.when &&
+            /^background(-color)?$/.test(kebab(x.thing)) &&
+            !!x.on &&
+            partsOf(ctx, x).includes('badge'),
+        );
+        for (const [variant, look] of Object.entries(
+          badgeLooks(String(s.value), base),
+        )) {
+          const {backgroundColor, ...rest} = look;
+          Object.assign(
+            block({...s, mode: undefined, when: `variant:${variant}`}, 'badge'),
+            ownFill ? rest : {backgroundColor, ...rest},
+          );
+        }
       } else if (s.thing === 'type') {
         const T = TYPE_STYLES[s.value];
         theme.typography ??= {};
@@ -11884,6 +12051,7 @@ export async function contrastProblems(ctx, data, res) {
     ...floatingEdgeProblems(ctx, data, res, base),
     ...scoped.problems,
     ...buttonStyleProblems(ctx, data, res),
+    ...badgeStyleProblems(ctx, data, res, base),
     ...placeholderProblems(ctx, data, res, base),
     ...leakedButtonProblems(ctx, data, res),
     ...barFitProblems(ctx, data, res),
@@ -13171,6 +13339,116 @@ function buttonStyleProblems(ctx, data, res) {
       fix: `${P} set ${data.name} color '${nearestReading(fg, grounds, 4.5)}' --on button --when variant:primary${modeFlag(m)}`,
     });
   }
+  return out;
+}
+
+/**
+ * Text contrast for the badges a badge style draws: for each status and
+ * category variant, in each mode, the fill and the text that win there (a
+ * fill or color the theme sets on the badge, for every variant or for that
+ * one, beats the style's), as the theme resolves them. The style's pair is
+ * the one the build chose, from the base's colors. A fill that is
+ * see-through or none is measured over the page and the surface. Below 4.5:1
+ * is a problem, fixed with the nearest color that reads there, set on that
+ * variant's text in that mode. A variant whose text the theme sets for that
+ * variant itself is the theme's own choice, measured by the checks for the
+ * settings it makes.
+ * @param {Ctx} ctx
+ * @param {ThemeData} data
+ * @param {{light: Record<string, string>, dark: Record<string, string>}} res
+ * @param {{light: Record<string, string>, dark: Record<string, string>}} base
+ * @returns {ThemeProblem[]}
+ */
+function badgeStyleProblems(ctx, data, res, base) {
+  const style = [...data.settings]
+    .reverse()
+    .find(x => x.source === 'dial' && x.thing === 'badges' && !x.on);
+  if (!style || !ctx.project.target.has('badge')) return [];
+  const modes = modesOf(data);
+  const modeFlag = (/** @type {string} */ m) =>
+    modes.length > 1 ? ` --mode ${m}` : '';
+  /**
+   * The last setting the theme makes on the badge for a property, for every
+   * variant or for one, in a mode, with no state.
+   * @param {RegExp} thing @param {string} variant @param {string} m
+   */
+  const own = (thing, variant, m) =>
+    [...data.settings]
+      .reverse()
+      .find(
+        x =>
+          x.source === 'property' &&
+          thing.test(kebab(x.thing)) &&
+          !x.state &&
+          (!x.mode || x.mode === m) &&
+          (x.when == null || x.when === `variant:${variant}`) &&
+          !!x.on &&
+          partsOf(ctx, x).includes('badge'),
+      ) ?? null;
+  /** A value as one color in a mode. @param {string} v @param {'light' | 'dark'} m */
+  const inMode = (v, m) => {
+    let x = String(v ?? '').trim();
+    for (let i = 0; i < 6; i++) {
+      const pair = /^light-dark\((.*)\)$/is.exec(x);
+      if (pair) {
+        const halves = splitTop(pair[1], ',');
+        if (halves.length === 2) x = halves[m === 'light' ? 0 : 1].trim();
+      }
+      const ref = /^var\(\s*(--[\w-]+)\s*(?:,\s*(.*))?\)$/s.exec(x);
+      if (!ref) break;
+      // (Outside a button the button's own colors are not set: the
+      // fallback is what draws.)
+      x = String(
+        ref[1].startsWith('--_')
+          ? (ref[2] ?? '')
+          : (res[m][ref[1]] ?? ref[2] ?? ''),
+      ).trim();
+    }
+    return x;
+  };
+  /** @type {ThemeProblem[]} */
+  const out = [];
+  for (const [variant, look] of Object.entries(
+    badgeLooks(String(style.value), base),
+  ))
+    for (const m0 of modes) {
+      const m = /** @type {'light' | 'dark'} */ (m0);
+      const ownText = own(/^color$/, variant, m);
+      if (ownText?.when) continue;
+      const page = parseColor(inMode('var(--color-background-body)', m));
+      if (!page) continue;
+      const surface = parseColor(inMode('var(--color-background-surface)', m));
+      const fillValue = inMode(
+        String(
+          own(/^background(-color)?$/, variant, m)?.value ??
+            look.backgroundColor,
+        ),
+        m,
+      );
+      const textValue = inMode(String(ownText?.value ?? look.color), m);
+      if (/gradient\(|url\(/.test(`${fillValue}${textValue}`)) continue;
+      const fill = fillValue ? parseColor(fillValue) : null;
+      const a = fill ? alphaOf(fillValue) : 0;
+      const grounds = /** @type {Array<[number, number, number]>} */ ([
+        page,
+        ...(a < 1 && surface ? [surface] : []),
+      ]).map(u => (fill && a > 0 ? compositeOver(fill, a, u) : u));
+      const text0 = parseColor(textValue);
+      if (!text0) continue;
+      const worst = grounds
+        .map(g => ({
+          g,
+          r: ratio(compositeOver(text0, alphaOf(textValue), g), g),
+        }))
+        .sort((x, y) => x.r - y.r)[0];
+      if (worst.r >= 4.5) continue;
+      const text = compositeOver(text0, alphaOf(textValue), worst.g);
+      out.push({
+        key: `badge-style|${style.value}|${variant}|${m}`,
+        text: `text in badge (variant ${variant}, badges ${style.value}) is ${ratioWords(worst.r)}:1 in ${m}; text needs 4.5:1`,
+        fix: `${P} set ${data.name} color '${nearestReading(text, grounds, 4.5)}' --on badge --when variant:${variant}${modeFlag(m)}`,
+      });
+    }
   return out;
 }
 

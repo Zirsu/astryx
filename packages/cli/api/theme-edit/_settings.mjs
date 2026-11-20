@@ -4585,10 +4585,10 @@ export const BADGE_IN_BUTTON = /** @type {const} */ ({
  * What each Badge variant draws in a badge style, as the badge's own rule
  * for that variant, in the theme's status and category colors. Each
  * variant takes the first pair of colors that reads in every mode, measured
- * on the colors given (the base theme's, with the theme's own); a pair that
- * reads nowhere is the preferred one, and `show` names it. The neutral
- * badge keeps Core's look. (A badge without a solid fill takes a filled
- * button's colors inside that button: {@link BADGE_IN_BUTTON}.)
+ * on the colors given (the base theme's); a pair that reads nowhere is the
+ * preferred one, and `show` names it. The neutral badge keeps Core's look.
+ * (A badge without a solid fill takes a filled button's colors inside that
+ * button: {@link BADGE_IN_BUTTON}.)
  * @param {string} style solid, soft or outline
  * @param {{light: Record<string, string>, dark: Record<string, string>} | null} [colors]
  * @returns {Record<string, Record<string, string>>}

@@ -3,7 +3,8 @@
 /**
  * @file The sheet's cells are never narrower than what they hold (a
  * calendar, a stepper, a toolbar, an overlay drawn open), so nothing is cut
- * at a cell's edge; the pages section draws the sample app whole and its
+ * at a cell's edge, and a panel over the page is drawn whole at its cell's
+ * width; the pages section draws the sample app whole and its
  * picture is named among the pictures to open; and a change removes the
  * pictures cut from a tall one with the others.
  */
@@ -59,6 +60,24 @@ describe('a sheet cell', () => {
       /\.cs-cell \[popover\]\[data-astryx-layer-root\]\{[^}]*max-width:100%/,
     );
     expect(SHEET_CSS).not.toMatch(/grid-template-columns:repeat\(3/);
+  });
+
+  it("draws a panel over the page whole at its cell's width, never past the sheet's edge", () => {
+    // (A bottom sheet, a lightbox or an open mobile nav sizes itself from
+    // the window: its cell takes its share of the row, never the window's
+    // width.)
+    expect(SHEET_CSS).toContain(
+      '.cs-sheet>.cs-cell:has(dialog),.cs-cell:has(dialog) .cs-item{min-width:0}',
+    );
+    expect(SHEET_CSS).toMatch(/\.cs-cell dialog\{[^}]*max-width:100%/);
+    // On the overlays page a panel is drawn at least as wide as a column
+    // of five, and a part that needs a row's width keeps its row.
+    expect(SHEET_CSS).toContain(
+      '.cs-section-overlays .cs-open-group .cs-sheet>.cs-cell:has(dialog){flex-basis:240px}',
+    );
+    expect(SHEET_CSS).toContain(
+      '.cs-section-overlays .cs-open-group .cs-sheet>.cs-cell:has(table,pre,.astryx-app-shell){flex-basis:100%}',
+    );
   });
 
   it('caps an app shell on the sheet only, so the pages section draws the sample app whole', () => {

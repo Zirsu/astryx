@@ -780,6 +780,11 @@ export const SHEET_CSS = [
   // a panel over the page cropped to its top at 260px, the small overlays
   // first.
   '.cs-section-overlays .cs-open-group .cs-sheet>.cs-cell{flex-basis:200px}',
+  // (A panel over the page is drawn at least a fifth of the page wide, as
+  // wide as a column of five.)
+  '.cs-section-overlays .cs-open-group .cs-sheet>.cs-cell:has(dialog){flex-basis:240px}',
+  // (A part that needs a row's width keeps its row here too.)
+  '.cs-section-overlays .cs-open-group .cs-sheet>.cs-cell:has(table,pre,.astryx-app-shell){flex-basis:100%}',
   '.cs-section-overlays .cs-open-group .cs-cell dialog{max-height:260px!important}',
   // The states section: one row per control, one column per state.
   '.cs-states-grid{display:grid;gap:10px;padding:14px}',
@@ -792,4 +797,9 @@ export const SHEET_CSS = [
   // the dialog with no height, and the cell empty.
   '.cs-cell dialog > *{max-width:100%!important;position:relative!important;inset:auto!important}',
   '.cs-cell dialog{display:block!important;position:relative!important;inset:auto!important;margin:0!important;max-width:100%!important;max-height:300px!important;translate:none!important;transform:none!important}',
+  // A panel over the page (a bottom sheet, a lightbox, an open mobile nav)
+  // sizes itself from the window, so its cell never grows to it: the cell
+  // takes its share of the row and the panel is drawn whole at the cell's
+  // width, never past the sheet's edge.
+  '.cs-sheet>.cs-cell:has(dialog),.cs-cell:has(dialog) .cs-item{min-width:0}',
 ].join('');

@@ -215,8 +215,15 @@ describe('one control height per size', () => {
       'text-input',
     ]);
     await themeEditSet('apart', 'height', '21px', {cwd, on: 'text-input'});
-    // The later of the two every-size heights stays at the other sizes.
+    // The later of the two every-size heights stays at the other sizes; the
+    // parts it reached that are not controls keep it.
     expect(saved('apart').settings).toEqual([
+      expect.objectContaining({thing: 'height', on: 'text-area', only: true}),
+      expect.objectContaining({
+        thing: 'height',
+        on: 'complex-selector',
+        only: true,
+      }),
       expect.objectContaining({thing: '--size-element-sm', value: '21px'}),
       expect.objectContaining({thing: '--size-element-lg', value: '21px'}),
       expect.objectContaining({thing: '--size-element-md', value: '21px'}),
@@ -454,5 +461,48 @@ describe('one control height per size', () => {
       }),
     ]);
     expect(partsSetting('floor', '--size-element-md', '0')).toEqual([]);
+  }, 240_000);
+
+  it('a saved height on the inputs that a control height replaces stays on the text area', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('area', {cwd, like: 'neutral'});
+    const data = saved('area');
+    data.settings.push({
+      thing: 'height',
+      value: '40px',
+      source: 'property',
+      on: 'inputs',
+    });
+    save('area', data);
+    const r = /** @type {any} */ (
+      await themeEditSet('area', 'height', '30px', {cwd, on: 'button'})
+    );
+    expect(saved('area').settings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          thing: 'height',
+          value: '40px',
+          source: 'property',
+          on: 'text-area',
+        }),
+        expect.objectContaining({
+          thing: '--size-element-md',
+          value: '30px',
+          on: 'controls',
+        }),
+      ]),
+    );
+    expect(r.data.notes.join('\n')).toMatch(/text-area keeps 40px/);
+  }, 240_000);
+
+  it('a height on the inputs names the members that are not controls, which it does not reach', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('mixed', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditSet('mixed', 'height', '40px', {cwd, on: 'inputs'})
+    );
+    expect(r.data.notes.join('\n')).toMatch(
+      /text-area(, [a-z-]+)* (is not a control|are not controls) and keeps? (its|their) own height \(for this height there too: [^\n]* set mixed height 40px --on text-area\b/,
+    );
   }, 240_000);
 });

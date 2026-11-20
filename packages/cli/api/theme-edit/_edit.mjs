@@ -5562,6 +5562,29 @@ async function change(sub, slug, thing, value, options) {
 }
 
 /**
+ * The parts a height setting reaches that are not controls (the text area
+ * of the inputs) and have the variant it is set for: the parts the
+ * controls' shared height does not reach.
+ * @param {import('./_settings.mjs').Ctx} ctx
+ * @param {import('./_settings.mjs').Setting} x
+ * @returns {string[]}
+ */
+function notControlsReached(ctx, x) {
+  const controls = new Set(groupsOf(ctx).controls ?? []);
+  /** @param {string} t */
+  const hasWhen = t =>
+    x.when == null ||
+    String(x.when)
+      .split('+')
+      .every(term => {
+        const [axis, value] = term.split(':');
+        const vals = /** @type {any} */ (ctx).C?.variantValues?.(t)?.[axis];
+        return Array.isArray(vals) && vals.map(String).includes(value);
+      });
+  return partsOf(ctx, x).filter(t => !controls.has(t) && hasWhen(t));
+}
+
+/**
  * @param {'set' | 'undo'} sub
  * @param {string} slug
  * @param {string} thing
@@ -6623,6 +6646,24 @@ async function changeOnce(
   // no other control height is set at that size.
   /** @type {string[]} */
   const heightsKept = [];
+  // A replaced height also set on parts that are not controls (the text
+  // area of the inputs) stays on those parts: only the controls take the
+  // shared height.
+  /** @type {import('./_settings.mjs').Setting[]} */
+  const heightsLeftOn = [];
+  /** @param {import('./_settings.mjs').Setting} x */
+  const leftOnOthers = x => {
+    const kept = notControlsReached(ctx, x).map(
+      t =>
+        /** @type {import('./_settings.mjs').Setting} */ ({
+          ...x,
+          on: t,
+          ...(onlyMeans(t) === 'member' ? {only: true} : {}),
+        }),
+    );
+    heightsLeftOn.push(...kept);
+    return kept;
+  };
   // (Of several, the last one is the one the build showed there.)
   const lastEverySize = sharedHeight
     ? heightsReplaced
@@ -6632,26 +6673,30 @@ async function changeOnce(
   if (sharedHeight)
     data.settings = data.settings.flatMap(x => {
       if (!heightsReplaced.includes(x)) return [x];
-      if (x !== lastEverySize) return [];
-      return CONTROL_SIZES.filter(
-        size =>
-          size !== sharedHeight.size &&
-          !data.settings.some(
-            y =>
-              y !== x &&
-              !heightsReplaced.includes(y) &&
-              setsControlHeight(ctx, y, size),
-          ),
-      ).map(size => {
-        heightsKept.push(size);
-        return /** @type {import('./_settings.mjs').Setting} */ ({
-          thing: `--size-element-${size}`,
-          value: String(x.value),
-          source: 'token',
-          on: 'controls',
-          ...(x.mode ? {mode: x.mode} : {}),
-        });
-      });
+      const others = x.source === 'property' ? leftOnOthers(x) : [];
+      if (x !== lastEverySize) return others;
+      return [
+        ...others,
+        ...CONTROL_SIZES.filter(
+          size =>
+            size !== sharedHeight.size &&
+            !data.settings.some(
+              y =>
+                y !== x &&
+                !heightsReplaced.includes(y) &&
+                setsControlHeight(ctx, y, size),
+            ),
+        ).map(size => {
+          heightsKept.push(size);
+          return /** @type {import('./_settings.mjs').Setting} */ ({
+            thing: `--size-element-${size}`,
+            value: String(x.value),
+            source: 'token',
+            on: 'controls',
+            ...(x.mode ? {mode: x.mode} : {}),
+          });
+        }),
+      ];
     });
   // A setting for both modes replaces the ones made for one mode, which it
   // would otherwise sit under.
@@ -7167,7 +7212,12 @@ async function changeOnce(
                     ? `; at ${left.join(' and ')} the controls keep their own heights (set one with --when size:${left[0]})`
                     : '';
                 })()
-          }${heightsReplaced.length ? `; it replaces ${heightsReplaced.map(describe).join(', ')} at ${sharedHeight.size}` : ''}${heightsKept.length ? `, which stays every control's height at ${[...new Set(heightsKept)].join(' and ')}` : ''}; to give one control alone another height: ${P} set ${slug} height ${s.value} --on ${groupsOf(ctx)[String(heightAsked.on)] ? (membersOf(ctx, String(heightAsked.on)).find(t => (groupsOf(ctx).controls ?? []).includes(t)) ?? 'button') : heightAsked.on} --only${heightAsked.when ? ` --when ${heightAsked.when}` : ''}`,
+          }${heightsReplaced.length ? `; it replaces ${heightsReplaced.map(describe).join(', ')} at ${sharedHeight.size}` : ''}${heightsKept.length ? `, which stays every control's height at ${[...new Set(heightsKept)].join(' and ')}` : ''}${heightsLeftOn.length ? `; ${heightsLeftOn.map(x => `${x.on} keeps ${x.value}`).join(', ')}, as ${heightsLeftOn.length === 1 ? 'it is not a control' : 'they are not controls'}` : ''}${(() => {
+            const notControls = notControlsReached(ctx, heightAsked);
+            return notControls.length
+              ? `; ${notControls.join(', ')} ${notControls.length === 1 ? 'is not a control and keeps its' : 'are not controls and keep their'} own height (for this height there too: ${notControls.map(t => `${P} set ${slug} height ${heightAsked.value} --on ${t}${heightAsked.when ? ` --when ${heightAsked.when}` : ''}`).join(', ')})`
+              : '';
+          })()}; to give one control alone another height: ${P} set ${slug} height ${s.value} --on ${groupsOf(ctx)[String(heightAsked.on)] ? (membersOf(ctx, String(heightAsked.on)).find(t => (groupsOf(ctx).controls ?? []).includes(t)) ?? 'button') : heightAsked.on} --only${heightAsked.when ? ` --when ${heightAsked.when}` : ''}`,
         ]
       : []),
     ...(borderAdded

@@ -711,4 +711,25 @@ describe('one control height per size', () => {
       /file-input takes them when mode:dropzone/,
     );
   }, 240_000);
+
+  it('a height on a group that mixes controls with other parts stays a plain height on that group', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('mixedgroup', {cwd, like: 'neutral'});
+    for (const on of ['accent-fills', 'inset-fields']) {
+      await themeEditSet('mixedgroup', 'height', '30px', {cwd, on});
+      expect(saved('mixedgroup').settings).toContainEqual(
+        expect.objectContaining({
+          thing: 'height',
+          value: '30px',
+          source: 'property',
+          on,
+        }),
+      );
+    }
+    expect(
+      saved('mixedgroup').settings.some(
+        (/** @type {any} */ x) => x.on === 'controls',
+      ),
+    ).toBe(false);
+  }, 240_000);
 });

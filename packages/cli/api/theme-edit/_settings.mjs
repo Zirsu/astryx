@@ -4680,7 +4680,15 @@ const CSS_LENGTH =
 export function namesControls(ctx, on) {
   const controls = new Set(groupsOf(ctx).controls ?? []);
   if (controls.size < 2) return false;
-  return membersOf(ctx, on).some(t => controls.has(t));
+  // (A group that mixes controls with parts that are not, a button with a
+  // progress fill, keeps a plain height. The inputs' own parts that are not
+  // controls, a text area, do not count against them.)
+  const members = membersOf(ctx, on);
+  const inputs = new Set(groupsOf(ctx).inputs ?? []);
+  return (
+    members.some(t => controls.has(t)) &&
+    members.every(t => controls.has(t) || inputs.has(t))
+  );
 }
 
 /**

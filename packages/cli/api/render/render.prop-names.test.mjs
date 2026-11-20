@@ -7,11 +7,14 @@
  * and lists the props the component takes when a prop has none. A
  * documented prop, an HTML attribute the component forwards (`open`, `id`)
  * and a hyphenated name get no warning. Each element gets its own warning,
- * React's console line for a prop the warning names does not print, and a
- * project without TypeScript gets none.
+ * and React's console line for a prop the warning names does not print or
+ * hide the page's own lines. Where the props cannot be judged (no TypeScript
+ * or React types), one `props-not-checked` warning says why and what to
+ * install; with both, there is none.
  */
 
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {render} from './render.mjs';
@@ -153,7 +156,7 @@ export default function Page() {
     SLOW,
   );
   it(
-    "judges nothing in a project without TypeScript, where React's console line still prints",
+    "says once that it did not check, and why, in a project without TypeScript, where React's console line still prints",
     async () => {
       const bare = makeLinkedFixture('astryx-render-prop-names-bare-', [
         '@astryxdesign',
@@ -179,6 +182,19 @@ export default function Page() {
             (/** @type {any} */ w) => w.code === 'unknown-prop',
           ),
         ).toEqual([]);
+        // One line says the check did not run, why, and what to install.
+        expect(
+          answer.data.warnings.filter(
+            (/** @type {any} */ w) => w.code === 'props-not-checked',
+          ),
+        ).toEqual([
+          {
+            code: 'props-not-checked',
+            message: expect.stringMatching(
+              /^Core prop names: TypeScript is not installed in this project, so the props were not checked\. .*npm install -D typescript@6/,
+            ),
+          },
+        ]);
         // The line the filter drops where the warning names the prop.
         expect(answer.data.warnings).toContainEqual(
           expect.objectContaining({
@@ -231,6 +247,130 @@ export default function Page() {
             m.startsWith('page-output:') && /selectedID|confirmLabel/.test(m),
         ),
       ).toEqual([]);
+    },
+    SLOW,
+  );
+  it(
+    "names React's types as what to install when TypeScript cannot read them, and says nothing for a page whose props are all documented",
+    async () => {
+      const noTypes = makeLinkedFixture('astryx-render-prop-names-notypes-', [
+        '@astryxdesign',
+        '@stylexjs',
+        'react',
+        'react-dom',
+        'typescript',
+      ]);
+      try {
+        fs.writeFileSync(
+          path.join(noTypes, 'wrong.tsx'),
+          `import {AlertDialog} from '@astryxdesign/core/AlertDialog';
+export default function Page() {
+  return <AlertDialog isOpen onOpenChange={() => {}} title="Leave?" description="Changes are lost." actionLabel="Leave" onAction={() => {}} actionLoading />;
+}
+`,
+        );
+        fs.writeFileSync(
+          path.join(noTypes, 'right.tsx'),
+          `import {Button} from '@astryxdesign/core/Button';
+export default function Page() {
+  return <Button label="Save" variant="primary" onClick={() => {}} />;
+}
+`,
+        );
+        const wrong = /** @type {any} */ (
+          await render('wrong.tsx', {cwd: noTypes, out: 'wrong.html'})
+        );
+        expect(
+          wrong.data.warnings
+            .filter((/** @type {any} */ w) => w.code === 'props-not-checked')
+            .map((/** @type {any} */ w) => w.message),
+        ).toEqual([
+          "Core prop names: TypeScript could not read React's types from this project, so the props were not checked. Install React's types (`npm install -D @types/react`).",
+        ]);
+        const right = /** @type {any} */ (
+          await render('right.tsx', {cwd: noTypes, out: 'right.html'})
+        );
+        expect(
+          right.data.warnings.filter((/** @type {any} */ w) =>
+            /^(unknown-prop|props-not-checked)$/.test(w.code),
+          ),
+        ).toEqual([]);
+      } finally {
+        removeLinkedFixture(noTypes);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    "keeps the page's own console line when React's lines for named props come first, and names where the rest of a long prop list is",
+    async () => {
+      fs.writeFileSync(
+        path.join(dir, 'cap.tsx'),
+        `import {AlertDialog} from '@astryxdesign/core/AlertDialog';
+import {Button} from '@astryxdesign/core/Button';
+function Late() {
+  console.error('own: the page data failed to load');
+  return <p>late</p>;
+}
+export default function Page() {
+  return <><AlertDialog isOpen isInline onOpenChange={() => {}} title="Delete?" description="Gone." actionLabel="Delete" onAction={() => {}} confirmLabel="a" cancelText="b" bodyText="c" dialogTone="d" headerTitle="e" /><Button label="Go" onConfirm={() => {}} /><Late /></>;
+}
+`,
+      );
+      const answer = /** @type {any} */ (
+        await render('cap.tsx', {cwd: dir, out: 'cap.html'})
+      );
+      const output = answer.data.warnings
+        .filter((/** @type {any} */ w) => w.code === 'page-output')
+        .map((/** @type {any} */ w) => w.message);
+      expect(output).toEqual([
+        expect.stringContaining('own: the page data failed to load'),
+      ]);
+      expect(answer.data.warnings).toContainEqual({
+        code: 'unknown-prop',
+        message: expect.stringMatching(
+          /^cap\.tsx:\d+: Button has no onConfirm; it takes .*, and \d+ more \(`[^`]*astryx[^`]* component Button` lists them\)\.$/,
+        ),
+      });
+      // With TypeScript and React's types the check runs, so no line says it did not.
+      expect(
+        answer.data.warnings.filter(
+          (/** @type {any} */ w) => w.code === 'props-not-checked',
+        ),
+      ).toEqual([]);
+    },
+    SLOW,
+  );
+  it(
+    'outside a project says Core is missing with no install step',
+    async () => {
+      const outside = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'astryx-render-prop-names-outside-'),
+      );
+      try {
+        fs.writeFileSync(
+          path.join(outside, 'page.tsx'),
+          `import '@astryxdesign/core/astryx.css';
+import {AlertDialog} from '@astryxdesign/core/AlertDialog';
+export default function Page() {
+  return <AlertDialog isOpen onOpenChange={() => {}} title="Delete?" description="Gone." actionLabel="Delete" onAction={() => {}} onConfirm={() => {}} />;
+}
+`,
+        );
+        const answer = /** @type {any} */ (
+          await render('page.tsx', {cwd: outside, out: 'page.html'})
+        );
+        expect(
+          answer.data.warnings
+            .filter((/** @type {any} */ w) => w.code === 'props-not-checked')
+            .map((/** @type {any} */ w) => w.message),
+        ).toEqual([
+          'Core prop names: Core is not installed where the pages that import it can find it, so the props were not checked.',
+        ]);
+      } finally {
+        fs.rmSync(outside, {recursive: true, force: true});
+      }
     },
     SLOW,
   );

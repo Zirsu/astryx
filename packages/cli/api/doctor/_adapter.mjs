@@ -90,6 +90,7 @@ import {packageImportTarget} from '../../foundation/discovery/package-exports.mj
 import {
   OTHER_JSX_RUNTIME,
   judgeCoreProps,
+  projectTypeScript,
   readCoreDocs,
   widensJsx,
 } from '../../foundation/discovery/unknown-core-props.mjs';
@@ -102,11 +103,6 @@ export {
   listProjectSourceFiles,
   SOURCE_EXTENSIONS,
 } from '../../foundation/fs/project-source-files.mjs';
-import {
-  resolveProjectTypeScript,
-  TYPESCRIPT_FIX,
-  unusableTypeScriptReason,
-} from '../../foundation/discovery/project-typescript.mjs';
 import {existingFile, pathsFor, projectMapsImport, resolvePath} from '../../foundation/render/ts-paths.mjs';
 import {
   resolveIconModule,
@@ -712,13 +708,8 @@ export async function findUnknownCoreProps(projectDir) {
   // A declaration beyond the files doctor reads could add a prop to every
   // component.
   if (files.length >= SOURCE_FILE_LIMIT) return notChecked('the project has more source files than doctor reads');
-  const compiler = resolveProjectTypeScript([projectDir]);
-  if (compiler === null) {
-    return {found: [], uses: 0, skipped: `TypeScript is not installed in this project, so the props were not checked. ${TYPESCRIPT_FIX}`};
-  }
-  if (compiler.ts === null) {
-    return {found: [], uses: 0, skipped: unusableTypeScriptReason(compiler.version, 'the props were not checked')};
-  }
+  const compiler = projectTypeScript([projectDir]);
+  if (!('ts' in compiler)) return {found: [], uses: 0, skipped: compiler.skipped};
   const {ts} = compiler;
   const relative = (/** @type {string} */ file) => path.relative(projectDir, file).split(path.sep).join('/');
   /** @type {import('../../foundation/discovery/unknown-core-props.mjs').PageCorePropUse[]} */

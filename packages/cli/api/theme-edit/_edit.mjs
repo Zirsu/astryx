@@ -3203,11 +3203,30 @@ async function leaveOutStored(ctx, slug, data, cwd, skip) {
       .map(x => x.name)
       .filter(n => n.startsWith(`${P} `));
   }
-  const what = quiet
-    .map(b => `${describe(b.setting)} (${b.why.replace(/\.+$/, '')})`)
-    .join('; ');
+  // (A top or bottom padding on a control that keeps Core's padding no
+  // longer builds: the note says so, never that it builds as before.)
+  const unbuilt = quiet.filter(b =>
+    /keeps Core's top and bottom padding/.test(b.why),
+  );
+  const built = quiet.filter(b => !unbuilt.includes(b));
+  const what = (/** @type {typeof quiet} */ list) =>
+    list
+      .map(b => `${describe(b.setting)} (${b.why.replace(/\.+$/, '')})`)
+      .join('; ');
+  const clear = lines.length
+    ? `; to clear ${quiet.length === 1 ? 'it' : 'them'}: ${lines.join(', then ')}`
+    : '';
   return [
-    `${slug}.settings.json holds what this editor no longer takes, as it does not do there what was meant: ${what}. ${quiet.length === 1 ? 'It is' : 'They are'} kept and built as an earlier editor built ${quiet.length === 1 ? 'it' : 'them'}, so the theme opens as it was${lines.length ? `; to clear ${quiet.length === 1 ? 'it' : 'them'}: ${lines.join(', then ')}` : ''}`,
+    ...(built.length
+      ? [
+          `${slug}.settings.json holds what this editor no longer takes, as it does not do there what was meant: ${what(built)}. ${built.length === 1 ? 'It is' : 'They are'} kept and built as an earlier editor built ${built.length === 1 ? 'it' : 'them'}, so the theme opens as it was${unbuilt.length ? '' : clear}`,
+        ]
+      : []),
+    ...(unbuilt.length
+      ? [
+          `${slug}.settings.json holds what this editor no longer takes: ${what(unbuilt)}. ${unbuilt.length === 1 ? 'It is' : 'They are'} kept, but those top and bottom sides no longer build${clear}`,
+        ]
+      : []),
   ];
 }
 

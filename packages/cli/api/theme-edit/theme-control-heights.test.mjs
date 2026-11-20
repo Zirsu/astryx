@@ -524,4 +524,34 @@ describe('one control height per size', () => {
       expect.objectContaining({thing: '--size-element-md', on: 'controls'}),
     ]);
   }, 240_000);
+
+  it('a height on a text area stays on the text area', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('tall', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditSet('tall', 'height', '120px', {cwd, on: 'text-area'})
+    );
+    expect(r.data.parts).toEqual(['text-area']);
+  }, 240_000);
+
+  it('a saved top padding alone on a selector is said not to build', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('oldpad', {cwd, like: 'neutral'});
+    const data = saved('oldpad');
+    data.settings.push({
+      thing: 'padding-top',
+      value: '9px',
+      source: 'property',
+      on: 'selector',
+      only: true,
+    });
+    save('oldpad', data);
+    const shown = JSON.stringify(
+      /** @type {any} */ (await themeEditShow('oldpad', {cwd})).data,
+    );
+    expect(shown).toMatch(/those top and bottom sides no longer build/);
+    expect(shown).not.toMatch(
+      /padding-top[^"]*kept and built as an earlier editor/,
+    );
+  }, 240_000);
 });

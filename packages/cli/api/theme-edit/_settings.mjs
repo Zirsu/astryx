@@ -4785,8 +4785,10 @@ export function partsOf(ctx, s) {
   const controls = CONTROL_HEIGHT_PROPS.test(kebab(String(s.thing)))
     ? new Set(groupsOf(ctx).controls ?? [])
     : null;
+  // (A height on a part that is not a control stays on that part: a text
+  // area's rows are not a complex selector's.)
   const keepsOwnHeight = (/** @type {string} */ m) =>
-    !controls || controls.has(String(s.on)) || !controls.has(m);
+    !controls || controls.has(String(s.on)) || m === s.on;
   if (fam && onlyMeans(s.on) === 'member' && !s.only)
     return spread(
       (groupsOf(ctx)[fam] ?? [])

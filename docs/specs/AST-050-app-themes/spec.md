@@ -742,9 +742,9 @@ token on the `controls` group: the size its `--when` names, `md` without
 one. It replaces the other heights set on controls at that size, and the
 result says so; a replaced height that was set for every size stays every
 control's height at the other sizes. A height set with `--only` is written as that control's own size token,
-on it alone, and a height that is not a size (`auto`) is refused. A height set on a
-part that is not a control (a text area, which sizes itself by its rows)
-never reaches the controls. `show` lists under missed each saved height that
+on it alone, and a height that is not a size (`auto`) is refused. A height set on a part that is not a control (a text area, which sizes
+itself by its rows, or a complex selector) stays on that part and never
+reaches the controls. `show` lists under missed each saved height that
 keeps some controls apart at a size, with the line that makes it every
 control's height there.
 

@@ -671,6 +671,10 @@ verify pass a module that no longer matches its source.
 **Reference:** `spec:AST-050/DEC-11`
 **Decider:** maintainers under `josephfarina`'s delegation, `2026-11-17`
 
+Exception ([DEC-16](#dec-16--controls-share-one-height-at-each-size)): a
+saved `only` on a control's height, which `set --only` writes as that
+control's own size token, reads as written.
+
 FR11's eleventh check reports each setting of an added local theme the
 browser does not show as written (`theme build` reads it from the rules Core
 generates) as a warning with its fix, never a failure: such a theme still

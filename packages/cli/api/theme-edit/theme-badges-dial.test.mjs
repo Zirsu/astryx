@@ -426,4 +426,33 @@ describe('the badges dial', () => {
       / set fixsolid color '#[0-9a-f]{6}' --on badge --when variant:[a-z]+/,
     );
   }, 240_000);
+
+  it('a badge the corners dial already squares is not listed as a pill', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('sqd', {cwd, like: 'neutral'});
+    await themeEditSet('sqd', 'corners', 'small', {cwd});
+    await themeEditSet('sqd', '--radius-element', '0px', {cwd});
+    const shown = /** @type {any} */ (await themeEditShow('sqd', {cwd}));
+    expect(
+      shown.data.missed.some((/** @type {any} */ m) => m.part === 'badge'),
+    ).toBe(false);
+  }, 240_000);
+
+  it("solid badges on the theme's own fill are checked on the text the style writes", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('ownbg', {cwd, like: 'neutral'});
+    await themeEditSet('ownbg', 'background-color', '#222222', {
+      cwd,
+      on: 'badge',
+    });
+    const r = /** @type {any} */ (
+      await themeEditSet('ownbg', 'badges', 'solid', {cwd})
+    );
+    const lines = (r.data.newProblems ?? [])
+      .map((/** @type {any} */ p) => String(p.problem ?? p.text ?? ''))
+      .filter((/** @type {string} */ t) =>
+        /text in badge \(variant teal/.test(t),
+      );
+    expect(lines.filter(l => !/badges solid/.test(l))).toEqual([]);
+  }, 240_000);
 });

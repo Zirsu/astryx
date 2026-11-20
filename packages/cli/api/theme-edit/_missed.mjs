@@ -815,6 +815,13 @@ export function missedSteps(ctx, data, res, base) {
   const cornersDial = data.settings.some(
     x => x.source === 'dial' && x.thing === 'corners' && !x.on,
   );
+  const cornersBelowPill = data.settings.some(
+    x =>
+      x.source === 'dial' &&
+      x.thing === 'corners' &&
+      !x.on &&
+      cornersPlain(String(x.value)) !== 'pill',
+  );
   const baseRoundsBadge = Object.values(
     /** @type {any} */ (base)?.components?.badge ?? {},
   ).some(r => r && typeof r === 'object' && 'borderRadius' in r);
@@ -823,11 +830,12 @@ export function missedSteps(ctx, data, res, base) {
       x =>
         has(x) &&
         !covers(x, /^(border-radius|corners|--radius-[\w-]+)$/) &&
-        ((squareCorners && !squaresPills) ||
-          (x === 'badge' &&
-            elementCorners &&
-            !cornersDial &&
-            !baseRoundsBadge)),
+        (x === 'badge'
+          ? // (A corners dial below pill already gives it the element
+            // corners, square ones included.)
+            (squareCorners && !squaresPills && !cornersBelowPill) ||
+            (elementCorners && !cornersDial && !baseRoundsBadge)
+          : squareCorners && !squaresPills),
     ))
       found.push({
         kind: 4,

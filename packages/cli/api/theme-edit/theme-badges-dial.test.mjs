@@ -540,4 +540,21 @@ describe('the badges dial', () => {
       );
     expect(teal).toEqual([]);
   }, 240_000);
+
+  it('a pill badge is listed when the element corners change after corners pill', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('pillthen', {cwd, like: 'neutral'});
+    await themeEditSet('pillthen', 'corners', 'pill', {cwd});
+    const atPill = JSON.stringify(
+      /** @type {any} */ (await themeEditShow('pillthen', {cwd})).data.missed ??
+        [],
+    );
+    expect(atPill).not.toMatch(/"part":"badge"/);
+    await themeEditSet('pillthen', '--radius-element', '6px', {cwd});
+    const shown = JSON.stringify(
+      /** @type {any} */ (await themeEditShow('pillthen', {cwd})).data.missed ??
+        [],
+    );
+    expect(shown).toMatch(/badge[^\]]*still a full pill/);
+  }, 240_000);
 });

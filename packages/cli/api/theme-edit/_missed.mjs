@@ -811,10 +811,14 @@ export function missedSteps(ctx, data, res, base) {
   // and leaves it a pill at pill; square element corners under it are the
   // square case above. A badge the base theme rounds itself keeps its
   // shape.)
-  const elementCorners = changed('--radius-element');
-  const cornersDial = data.settings.some(
-    x => x.source === 'dial' && x.thing === 'corners' && !x.on,
-  );
+  // (A pill badge is listed only when the element corners are less than a
+  // pill in some mode: at pill corners it matches the buttons.)
+  const elementCorners =
+    changed('--radius-element') &&
+    modes.some(m => {
+      const v = Number.parseFloat(String(res[m]?.['--radius-element'] ?? ''));
+      return Number.isFinite(v) && v < 1000;
+    });
   const cornersBelowPill = data.settings.some(
     x =>
       x.source === 'dial' &&
@@ -834,7 +838,7 @@ export function missedSteps(ctx, data, res, base) {
           ? // (A corners dial below pill already gives it the element
             // corners, square ones included.)
             (squareCorners && !squaresPills && !cornersBelowPill) ||
-            (elementCorners && !cornersDial && !baseRoundsBadge)
+            (elementCorners && !cornersBelowPill && !baseRoundsBadge)
           : squareCorners && !squaresPills),
     ))
       found.push({

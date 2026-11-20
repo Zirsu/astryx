@@ -72,6 +72,11 @@ import {
   printedEntry,
   readSavedStates,
   keyOf,
+  sharedControlHeight,
+  setsControlHeight,
+  CONTROL_SIZES,
+  namesControls,
+  growsWithContent,
   loadTheme,
   maskedSettings,
   modesOf,
@@ -152,6 +157,7 @@ import {
   FOLLOWS,
   baseRedraws,
   groupsOf,
+  membersOf,
 } from './_settings.mjs';
 import {
   borderFor,
@@ -6114,7 +6120,30 @@ async function changeOnce(
     data.settings.some(x => keyOf(x) === keyOf({...s, mode: ownMode}))
   )
     s = {...s, mode: ownMode};
+  // A height set on a control is the height every control takes at that
+  // size, so it is written as the size's token on the controls group.
+  const sharedHeight = sub === 'set' ? sharedControlHeight(ctx, s) : null;
+  const heightAsked = sharedHeight ? s : null;
+  if (sharedHeight) s = sharedHeight.setting;
+  // An undo of a control height named as it was set removes the size
+  // token set wrote for it.
+  if (sub === 'undo' && !data.settings.some(x => keyOf(x) === keyOf(s))) {
+    const asSet = sharedControlHeight(ctx, {
+      ...s,
+      value: String(s.value ?? ''),
+    });
+    if (asSet && data.settings.some(x => keyOf(x) === keyOf(asSet.setting)))
+      s = {...asSet.setting, value: s.value};
+  }
   let k = keyOf(s);
+  // (A saved control height the shared one gives way to is replaced below,
+  // with the sizes it keeps.)
+  if (
+    sharedHeight &&
+    rawIdx >= 0 &&
+    setsControlHeight(ctx, data.settings[rawIdx], sharedHeight.size)
+  )
+    rawIdx = -1;
   let prevIdx =
     rawIdx >= 0
       ? rawIdx
@@ -6574,6 +6603,56 @@ async function changeOnce(
     alsoReplaced = data.settings.filter(replaced);
     data.settings = data.settings.filter((x, i) => !replaced(x, i));
   }
+  // The other heights that set controls at that size give way to it, so
+  // every control at that size takes the one height.
+  /** @type {import('./_settings.mjs').Setting[]} */
+  // (The same setting set again is not replaced by itself. A height kept
+  // on one control replaces nothing.)
+  const heightsReplaced =
+    sharedHeight && !sharedHeight.own
+      ? data.settings.filter(
+          x =>
+            x !== s &&
+            keyOf(x) !== keyOf(s) &&
+            setsControlHeight(ctx, x, sharedHeight.size) &&
+            namesControls(ctx, String(x.on)),
+        )
+      : [];
+  // A replaced height set for every size stays every control's height at
+  // the other sizes: those sizes' tokens on controls take its place, where
+  // no other control height is set at that size.
+  /** @type {string[]} */
+  const heightsKept = [];
+  // (Of several, the last one is the one the build showed there.)
+  const lastEverySize = sharedHeight
+    ? heightsReplaced
+        .filter(x => x.source === 'property' && x.when == null)
+        .at(-1)
+    : undefined;
+  if (sharedHeight)
+    data.settings = data.settings.flatMap(x => {
+      if (!heightsReplaced.includes(x)) return [x];
+      if (x !== lastEverySize) return [];
+      return CONTROL_SIZES.filter(
+        size =>
+          size !== sharedHeight.size &&
+          !data.settings.some(
+            y =>
+              y !== x &&
+              !heightsReplaced.includes(y) &&
+              setsControlHeight(ctx, y, size),
+          ),
+      ).map(size => {
+        heightsKept.push(size);
+        return /** @type {import('./_settings.mjs').Setting} */ ({
+          thing: `--size-element-${size}`,
+          value: String(x.value),
+          source: 'token',
+          on: 'controls',
+          ...(x.mode ? {mode: x.mode} : {}),
+        });
+      });
+    });
   // A setting for both modes replaces the ones made for one mode, which it
   // would otherwise sit under.
   /** @type {import('./_settings.mjs').Setting[]} */
@@ -7069,6 +7148,28 @@ async function changeOnce(
   /** @type {string[]} */
   const notes = [
     ...fieldNotes,
+    ...(sharedHeight && heightAsked && sharedHeight.own
+      ? [
+          `${describe(heightAsked)} is ${heightAsked.on}'s own height at ${sharedHeight.size}: written as ${sharedHeight.token} on ${heightAsked.on} alone, so the other controls keep the height they share there`,
+        ]
+      : []),
+    ...(sharedHeight && heightAsked && !sharedHeight.own
+      ? [
+          `${describe(heightAsked)} is the height every control takes at ${sharedHeight.size}: written as ${sharedHeight.token} on controls, so buttons, inputs, selectors and input groups at ${sharedHeight.size} are all ${s.value} (a selector, typeahead or tokenizer whose content is taller keeps its content's height; a complex selector keeps its own)${
+            heightAsked.when
+              ? ''
+              : (() => {
+                  const kept = new Set(heightsKept);
+                  const left = CONTROL_SIZES.filter(
+                    z => z !== sharedHeight.size && !kept.has(z),
+                  );
+                  return left.length
+                    ? `; at ${left.join(' and ')} the controls keep their own heights (set one with --when size:${left[0]})`
+                    : '';
+                })()
+          }${heightsReplaced.length ? `; it replaces ${heightsReplaced.map(describe).join(', ')} at ${sharedHeight.size}` : ''}${heightsKept.length ? `, which stays every control's height at ${[...new Set(heightsKept)].join(' and ')}` : ''}; to give one control alone another height: ${P} set ${slug} height ${s.value} --on ${groupsOf(ctx)[String(heightAsked.on)] ? (membersOf(ctx, String(heightAsked.on)).find(t => (groupsOf(ctx).controls ?? []).includes(t)) ?? 'button') : heightAsked.on} --only${heightAsked.when ? ` --when ${heightAsked.when}` : ''}`,
+        ]
+      : []),
     ...(borderAdded
       ? [
           `added a ${borderWidthOf(r.res, data)} border to ${borderAdded.on}${borderAdded.when ? ` when ${borderAdded.when}` : ''} so the color shows: ${borderAdded.on} drew none there; ${describe(borderAdded)}, see-through at rest, so ${borderAdded.on} keeps one size in every state; undo ${slug} takes back both`,
@@ -7451,12 +7552,27 @@ async function changeOnce(
     notes.push(
       `a ${data.mode} theme shows ${s.mode} mode only where Core draws a ${s.mode} region (a toast, a lightbox), so this value applies there`,
     );
+  // A padding with top or bottom sides reaches a control that grows with its
+  // content at its sides only: its height sets the rest.
+  if (
+    sub === 'set' &&
+    s.source === 'property' &&
+    s.on &&
+    /^padding(-(top|bottom|block(-start|-end)?))?$/.test(s.thing)
+  ) {
+    const grows = partsOf(ctx, s).filter(t => growsWithContent(ctx, t));
+    if (grows.length)
+      notes.push(
+        `${grows.join(', ')} ${grows.length > 1 ? 'take their' : 'takes its'} top and bottom padding from ${grows.length > 1 ? 'their' : 'its'} height, so controls keep one height at each size: ${/^padding$/.test(s.thing) ? `only the sides of ${s.thing} reach ${grows.length > 1 ? 'them' : 'it'}` : `${s.thing} does not reach ${grows.length > 1 ? 'them' : 'it'}`}`,
+      );
+  }
   // A group kept alike (inputs share one height) loses that when one member
   // changes its height alone.
   const family =
     s.on && s.only && onlyMeans(s.on) === 'member' ? familyOf(s.on) : null;
   if (
     family &&
+    !(/^padding/.test(s.thing) && growsWithContent(ctx, String(s.on))) &&
     (s.thing === 'spacing' ||
       /^--size-element-/.test(s.thing) ||
       /^(min-|max-)?(height|block-size)$|^padding(-block(-start|-end)?|-top|-bottom)?$/.test(
@@ -9413,7 +9529,7 @@ async function missedParts(ctx, slug, data, res, base, opts = {}) {
     let refused = false;
     for (const st0 of x.steps) {
       const st = {...st0, value: passingDialValue(ctx, slug, data, base, st0)};
-      const typed = `${P} set ${slug} ${st.thing} ${quoteCommandArgument(st.value)}${st.on ? ` --on ${st.on}` : ''}${st.when ? ` --when ${st.when}` : ''}${st.state ? ` --state ${st.state}` : ''}${st.mode ? ` --mode ${st.mode}` : ''}`;
+      const typed = `${P} set ${slug} ${st.thing} ${quoteCommandArgument(st.value)}${st.on ? ` --on ${st.on}` : ''}${st.when ? ` --when ${st.when}` : ''}${st.state ? ` --state ${st.state}` : ''}${st.mode ? ` --mode ${st.mode}` : ''}${/** @type {any} */ (st).only ? ' --only' : ''}`;
       const followed = await followChangeLine(
         'set',
         slug,

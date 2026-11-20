@@ -136,6 +136,7 @@ export const GROUP_ROLES = /** @type {const} */ ([
   'inset-fields',
   'status-surfaces',
   'overlay-headers',
+  'controls',
 ]);
 
 /** @param {string} target @returns {string | null} */

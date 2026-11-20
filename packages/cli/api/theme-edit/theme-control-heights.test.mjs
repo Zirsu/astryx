@@ -1,0 +1,386 @@
+// Copyright (c) Meta Platforms, Inc. and affiliates.
+
+/**
+ * @file Buttons, inputs, selectors and input groups share one height at
+ * each size. A height set on a control is written as that size's token on
+ * the controls group, so every control at that size moves with it, and it
+ * replaces the other heights set on controls at that size. A saved height
+ * that keeps one control apart is listed under missed, with the line that
+ * makes it every control's height. Against a real bundled base theme.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
+import {
+  themeEditNew,
+  themeEditSet,
+  themeEditShow,
+  themeEditUndo,
+} from './theme-edit.mjs';
+import {
+  makeLinkedFixture,
+  removeLinkedFixture,
+} from '../../test-utils/linked-fixture.mjs';
+import {FIXTURE_PACKAGES} from '../../test-utils/base-theme-fixture.mjs';
+import {installRealBaseThemes} from '../../test-utils/real-base-themes.mjs';
+
+vi.mock('./_preview.mjs', async importOriginal =>
+  (await import('../../test-utils/theme-render-stub.mjs')).stubRenders(
+    await importOriginal(),
+  ),
+);
+
+/** @type {string} */
+let cwd;
+
+/** Why a bundled theme could not be built here, when it could not. */
+let unbuilt = '';
+
+beforeAll(async () => {
+  cwd = makeLinkedFixture('astryx-theme-control-heights-', FIXTURE_PACKAGES);
+  unbuilt = await installRealBaseThemes(cwd, ['neutral']);
+}, 300_000);
+
+afterAll(() => {
+  if (cwd) removeLinkedFixture(cwd);
+});
+
+/** @param {import('vitest').TestContext} ctx */
+const needBases = ctx => {
+  if (!unbuilt) return false;
+  console.warn(`skipped: ${unbuilt}`);
+  ctx.skip();
+  return true;
+};
+
+/** @param {string} slug */
+const settingsFile = slug =>
+  path.join(cwd, 'themes', slug, `${slug}.settings.json`);
+
+/** @param {string} slug */
+const saved = slug => JSON.parse(fs.readFileSync(settingsFile(slug), 'utf8'));
+
+/** @param {string} slug @param {any} data */
+const save = (slug, data) =>
+  fs.writeFileSync(settingsFile(slug), JSON.stringify(data, null, 2));
+
+/**
+ * The parts whose rule in the built CSS sets a token to a value.
+ * @param {string} slug @param {string} token @param {string} value
+ */
+const partsSetting = (slug, token, value) =>
+  [
+    ...fs
+      .readFileSync(path.join(cwd, 'themes', slug, `${slug}.css`), 'utf8')
+      .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+  ]
+    .filter(m => new RegExp(`${token}:\\s*${value}`).test(m[2]))
+    .flatMap(m => [...m[1].matchAll(/\.astryx-([a-z][a-z0-9-]*)/g)])
+    .map(m => m[1]);
+
+/** @param {string} slug */
+const heightMisses = async slug =>
+  /** @type {any[]} */ (
+    /** @type {any} */ ((await themeEditShow(slug, {cwd})).data).missed
+  ).filter(m => /share one height at each size/.test(m.why));
+
+describe('one control height per size', () => {
+  it('a height on a button is the medium height of every control', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('one', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditSet('one', 'height', '31px', {cwd, on: 'button'})
+    );
+    expect(saved('one').settings).toEqual([
+      expect.objectContaining({
+        thing: '--size-element-md',
+        value: '31px',
+        source: 'token',
+        on: 'controls',
+      }),
+    ]);
+    expect(r.data.parts).toEqual(
+      expect.arrayContaining([
+        'button',
+        'text-input',
+        'selector',
+        'input-group',
+      ]),
+    );
+    expect(r.data.notes.join('\n')).toMatch(
+      /is the height every control takes at md: written as --size-element-md on controls/,
+    );
+    const parts = partsSetting('one', '--size-element-md', '31px');
+    for (const p of ['button', 'text-input', 'selector', 'input-group'])
+      expect(parts).toContain(p);
+    // A part that is not a control keeps the base's token.
+    expect(parts).not.toContain('dialog-header');
+  }, 240_000);
+
+  it('a height with --when size:sm moves only the small controls', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('small', {cwd, like: 'neutral'});
+    await themeEditSet('small', 'height', '24px', {
+      cwd,
+      on: 'text-input',
+      when: 'size:sm',
+    });
+    expect(saved('small').settings).toEqual([
+      expect.objectContaining({thing: '--size-element-sm', on: 'controls'}),
+    ]);
+  }, 240_000);
+
+  it('--only keeps a height on its one input', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('alone', {cwd, like: 'neutral'});
+    await themeEditSet('alone', 'height', '40px', {
+      cwd,
+      on: 'text-input',
+      only: true,
+    });
+    // Its own size token, on it alone: the other controls keep theirs.
+    expect(saved('alone').settings).toEqual([
+      expect.objectContaining({
+        thing: '--size-element-md',
+        value: '40px',
+        source: 'token',
+        on: 'text-input',
+      }),
+    ]);
+    expect(partsSetting('alone', '--size-element-md', '40px')).toEqual([
+      'text-input',
+    ]);
+    expect(await heightMisses('alone')).toEqual([]);
+  }, 240_000);
+
+  it('a saved height that keeps a control apart is missed, and its line joins it to the others', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('split', {cwd, like: 'neutral'});
+    // What an earlier editor saved: a button height at every size.
+    const data = saved('split');
+    data.settings.push({
+      thing: 'height',
+      value: '31px',
+      source: 'property',
+      on: 'button',
+    });
+    save('split', data);
+    const before = await heightMisses('split');
+    expect(before).toHaveLength(1);
+    expect(before[0].part).toBe('button');
+    expect(before[0].why).toMatch(
+      /^button is 31px at every size, while the other controls are 28px at sm, 32px at md, 36px at lg/,
+    );
+    expect(before[0].line).toMatch(/ set split height 31px --on button$/);
+    const r = /** @type {any} */ (
+      await themeEditSet('split', 'height', '31px', {cwd, on: 'button'})
+    );
+    expect(r.data.notes.join('\n')).toMatch(
+      /it replaces height = 31px on button/,
+    );
+    // It stays every control's height at the other sizes too.
+    expect(saved('split').settings).toEqual([
+      expect.objectContaining({
+        thing: '--size-element-sm',
+        value: '31px',
+        on: 'controls',
+      }),
+      expect.objectContaining({
+        thing: '--size-element-lg',
+        value: '31px',
+        on: 'controls',
+      }),
+      expect.objectContaining({
+        thing: '--size-element-md',
+        value: '31px',
+        on: 'controls',
+      }),
+    ]);
+    expect(await heightMisses('split')).toEqual([]);
+  }, 240_000);
+
+  it('controls set apart one by one are each missed until one height joins them', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('apart', {cwd, like: 'neutral'});
+    const data = saved('apart');
+    for (const [on, value] of [
+      ['button', '20px'],
+      ['text-input', '21px'],
+    ])
+      data.settings.push({thing: 'height', value, source: 'property', on});
+    save('apart', data);
+    expect((await heightMisses('apart')).map(m => m.part).sort()).toEqual([
+      'button',
+      'text-input',
+    ]);
+    await themeEditSet('apart', 'height', '21px', {cwd, on: 'text-input'});
+    // The later of the two every-size heights stays at the other sizes.
+    expect(saved('apart').settings).toEqual([
+      expect.objectContaining({thing: '--size-element-sm', value: '21px'}),
+      expect.objectContaining({thing: '--size-element-lg', value: '21px'}),
+      expect.objectContaining({thing: '--size-element-md', value: '21px'}),
+    ]);
+    expect(await heightMisses('apart')).toEqual([]);
+  }, 240_000);
+
+  it('a height on a text area stays on it: the inputs drawn alike are controls and keep the shared height', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('rows', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditSet('rows', 'height', 'auto', {cwd, on: 'text-area'})
+    );
+    expect(r.data.parts).toContain('text-area');
+    expect(r.data.parts).not.toContain('text-input');
+    expect(r.data.parts).not.toContain('selector');
+    expect(await heightMisses('rows')).toEqual([]);
+  }, 240_000);
+
+  it("a padding on the inputs reaches a selector only at its sides, so it keeps the small controls' height", async ctx => {
+    if (needBases(ctx)) return;
+    // Bootstrap pads its inputs 4px on every side; at the small size a
+    // selector padded so would be taller than the 25px controls beside it.
+    await themeEditNew('padded', {cwd, like: 'neutral'});
+    await themeEditSet('padded', 'padding', '4px', {cwd, on: 'inputs'});
+    await themeEditSet('padded', 'height', '25px', {
+      cwd,
+      on: 'button',
+      when: 'size:sm',
+    });
+    const css = fs.readFileSync(
+      path.join(cwd, 'themes', 'padded', 'padded.css'),
+      'utf8',
+    );
+    /** @param {string} cls */
+    const rule = cls =>
+      [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(m => m[1].trim() === cls)
+        .map(m => m[2])
+        .join(';');
+    expect(rule('.astryx-selector')).not.toMatch(
+      /(^|;)\s*padding(-top|-bottom|-block)?\s*:/,
+    );
+    expect(rule('.astryx-selector')).toMatch(
+      /padding-(left|right|inline-start|inline-end)\s*:\s*4px/,
+    );
+    expect(rule('.astryx-text-input')).toMatch(/padding/);
+    expect(await heightMisses('padded')).toEqual([]);
+  }, 240_000);
+
+  it('--only keeps a height on its one button', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('ownbtn', {cwd, like: 'neutral'});
+    await themeEditSet('ownbtn', 'height', '31px', {
+      cwd,
+      on: 'button',
+      only: true,
+    });
+    expect(saved('ownbtn').settings).toEqual([
+      expect.objectContaining({thing: '--size-element-md', on: 'button'}),
+    ]);
+    expect(partsSetting('ownbtn', '--size-element-md', '31px')).toEqual([
+      'button',
+    ]);
+    // The same height set again keeps it.
+    await themeEditSet('ownbtn', 'height', '31px', {
+      cwd,
+      on: 'button',
+      only: true,
+    });
+    expect(saved('ownbtn').settings).toHaveLength(1);
+  }, 240_000);
+
+  it('a date and time input is a control: the shared height reaches it, a text area height does not', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('dt', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditSet('dt', 'height', '30px', {cwd, on: 'button'})
+    );
+    expect(r.data.parts).toContain('date-time-input');
+    const t = /** @type {any} */ (
+      await themeEditSet('dt', 'height', 'auto', {cwd, on: 'text-area'})
+    );
+    expect(t.data.parts).not.toContain('date-time-input');
+  }, 240_000);
+
+  it("a saved height for every size stays every control's height at the sizes a new one does not set", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('kept', {cwd, like: 'neutral'});
+    const data = saved('kept');
+    data.settings = [
+      {thing: 'height', value: '31px', source: 'property', on: 'button'},
+    ];
+    save('kept', data);
+    await themeEditSet('kept', 'height', '25px', {
+      cwd,
+      on: 'button',
+      when: 'size:sm',
+    });
+    const tokens = Object.fromEntries(
+      saved('kept')
+        .settings.filter((/** @type {any} */ x) => x.on === 'controls')
+        .map((/** @type {any} */ x) => [x.thing, x.value]),
+    );
+    expect(tokens).toEqual({
+      '--size-element-sm': '25px',
+      '--size-element-md': '31px',
+      '--size-element-lg': '31px',
+    });
+    expect(
+      saved('kept').settings.some(
+        (/** @type {any} */ x) => x.thing === 'height',
+      ),
+    ).toBe(false);
+  }, 240_000);
+
+  it('a top or bottom padding alone on a selector is refused: its height sets them', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('padtop', {cwd, like: 'neutral'});
+    await expect(
+      themeEditSet('padtop', 'padding-top', '6px', {
+        cwd,
+        on: 'selector',
+        only: true,
+      }),
+    ).rejects.toThrow(/takes its top and bottom padding from its height/);
+    const r = /** @type {any} */ (
+      await themeEditSet('padtop', 'padding-top', '6px', {cwd, on: 'inputs'})
+    );
+    expect(JSON.stringify(r.data.notes ?? r.notes ?? r)).toMatch(
+      /selector[^"]*take their top and bottom padding from their height/,
+    );
+  }, 240_000);
+
+  it('the same shared height set twice stays, and a word is not a height', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('twice', {cwd, like: 'neutral'});
+    await themeEditSet('twice', 'height', '31px', {cwd, on: 'button'});
+    await themeEditSet('twice', 'height', '31px', {cwd, on: 'text-input'});
+    expect(saved('twice').settings).toEqual([
+      expect.objectContaining({thing: '--size-element-md', value: '31px'}),
+    ]);
+    await expect(
+      themeEditSet('twice', 'height', 'auto', {cwd, on: 'button'}),
+    ).rejects.toThrow(/auto is not a size/);
+  }, 240_000);
+
+  it('a height on a group names a member for the one-control line', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('grp', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditSet('grp', 'height', '30px', {cwd, on: 'inputs'})
+    );
+    const note = r.data.notes.find((/** @type {string} */ n) =>
+      /one control alone/.test(n),
+    );
+    expect(note).toMatch(/ --on (?!inputs\b)[a-z-]+ --only/);
+  }, 240_000);
+
+  it('undo of a control height named as it was set removes its size token', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('back', {cwd, like: 'neutral'});
+    await themeEditSet('back', 'height', '31px', {cwd, on: 'button'});
+    await themeEditUndo('back', {cwd, thing: 'height', on: 'button'});
+    expect(saved('back').settings).toEqual([]);
+  }, 240_000);
+});

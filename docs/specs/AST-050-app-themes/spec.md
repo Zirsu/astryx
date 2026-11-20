@@ -727,6 +727,35 @@ container step.
 Rejected: the page radius; Core's chat default is the container radius.
 Rejected: a copied pixel value, which drifts from a container radius set later.
 
+### DEC-16 — Controls share one height at each size
+
+**Reference:** `spec:AST-050/DEC-16`
+**Decider:** maintainers under `josephfarina`'s delegation, `2026-11-19`
+
+Buttons, inputs, selectors and input groups line up in a row, so at each
+size (`sm`, `md`, `lg`) every control has the same height. The theme editor's
+`controls` group holds the parts that take their height from the control size
+tokens (`--size-element-sm`, `-md`, `-lg`), on their own box or on the boxes
+of their parts, and are a button, an input or a form control's own part; a complex selector, which the editor's census does not measure, keeps its own height. A
+height set on a control, or on a group of them, is written as that size's
+token on the `controls` group: the size its `--when` names, `md` without
+one. It replaces the other heights set on controls at that size, and the
+result says so; a replaced height that was set for every size stays every
+control's height at the other sizes. A height set with `--only` is written as that control's own size token,
+on it alone, and a height that is not a size (`auto`) is refused. A height set on a
+part that is not a control (a text area, which sizes itself by its rows)
+never reaches the controls. `show` lists under missed each saved height that
+keeps some controls apart at a size, with the line that makes it every
+control's height there.
+
+A control that grows with its content (a selector) takes its top and bottom
+padding from its size's height, so a padding set on it reaches only its
+sides, and a top or bottom padding alone on it is refused. A control whose
+content is taller than its size's height keeps its content's height.
+
+Rejected: a fixed height on one control, which keeps it apart from the others at every size.
+Rejected: the size tokens for the whole theme, which parts that are not controls (a dialog header) read too.
+
 ## Open questions
 
 None.

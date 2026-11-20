@@ -44,6 +44,7 @@ import {
   coreFallback,
   multipliedTokens,
   INHERITED_TEXT,
+  CONTROL_HEIGHT_PROPS,
 } from './_parts.mjs';
 import {
   AUTO_SPREAD,
@@ -153,6 +154,9 @@ import {
   dialValueFits,
   groupsOf,
   onlyFits,
+  growsWithContent,
+  namesControls,
+  controlHeightValue,
 } from './_settings.mjs';
 import {isColorToken} from './_compiler.mjs';
 import {
@@ -5366,12 +5370,42 @@ function checkOne(
       );
     // (One predicate with the settings reader: a member of a group that
     // spreads.)
-    if (!onlyFits(s)) {
+    if (!onlyFits(s, ctx)) {
       s.only = undefined;
       if (!unset)
         s.note = `${s.on} is styled on its own already (only the ${AUTO_SPREAD.join(' and ')} groups spread), so --only changes nothing: it is saved without it`;
     }
   }
+  // A control that grows with its content takes its top and bottom padding
+  // from its size's height, so controls keep one height at each size: a
+  // padding of those sides alone changes nothing on it.
+  if (
+    s.on &&
+    /^padding-(top|bottom|block(-start|-end)?)$/.test(kebab(String(thing)))
+  ) {
+    const reached = partsOf(ctx, /** @type {any} */ (s));
+    if (reached.length && reached.every(t => growsWithContent(ctx, t)))
+      refuse(
+        E.ERR_THEME_BAD_VALUE,
+        `${s.on} takes its top and bottom padding from its height, so buttons, inputs and selectors keep one height at each size; ${thing} changes nothing on it. Set its height instead: ${P} set ${slug} height <length> --on ${s.on} (every control's height at that size; add --only for ${s.on} alone).`,
+        {run: [`${HOW} height`]},
+      );
+  }
+  // A control's height is a size every control shares, which Core reads
+  // inside its own sums: a word (auto) cannot be one.
+  if (
+    !unset &&
+    s.on &&
+    !s.state &&
+    CONTROL_HEIGHT_PROPS.test(kebab(String(thing))) &&
+    namesControls(ctx, s.on) &&
+    !controlHeightValue(String(value))
+  )
+    refuse(
+      E.ERR_THEME_BAD_VALUE,
+      `${value} is not a size, and a height on ${s.on} is the size every control takes (buttons, inputs, selectors, input groups): give a length, as in ${P} set ${slug} height <length> --on ${s.on}.`,
+      {run: [`${HOW} height`]},
+    );
   // A font role in other letters (Body, CODE) is that role.
   if (
     thing === 'font' &&

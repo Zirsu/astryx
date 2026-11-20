@@ -41,6 +41,7 @@ import {
   drawnValue,
   familyRoles,
   partHeightPx,
+  CONTROL_HEIGHT_PROPS,
 } from './_parts.mjs';
 import {
   hexToOklch,
@@ -2447,12 +2448,23 @@ export function entryDamage(s) {
 /**
  * Whether `only` fits a setting, as `set --only` takes it and the settings
  * reader keeps it ({@link onlyMeans}): it names one member of a group that
- * spreads (a text input of inputs). A bar's height or padding spreads
- * through no group, so `only` changes nothing there.
+ * spreads (a text input of inputs), or it keeps a control's height on that
+ * one control, where a height is every control's height at its size. A
+ * bar's height or padding spreads through no group, so `only` changes
+ * nothing there.
  * @param {any} s
+ * @param {Ctx} [ctx]
  */
-export function onlyFits(s) {
-  return onlyMeans(typeof s?.on === 'string' ? s.on : undefined) === 'member';
+export function onlyFits(s, ctx) {
+  const on = typeof s?.on === 'string' ? s.on : undefined;
+  if (onlyMeans(on) === 'member') return true;
+  return (
+    !!ctx &&
+    !!on &&
+    !groupsOf(ctx)[on] &&
+    CONTROL_HEIGHT_PROPS.test(kebab(String(s.thing ?? ''))) &&
+    (groupsOf(ctx).controls ?? []).includes(on)
+  );
 }
 
 /**
@@ -4503,6 +4515,207 @@ export function membersOf(ctx, name) {
 }
 
 /**
+ * Whether a control grows with its content: its height is a least height
+ * read from a size token (a selector, whose box holds its chosen values),
+ * where a fixed height (a text input) holds whatever pads it.
+ * @param {Ctx} ctx
+ * @param {string} part
+ */
+export function growsWithContent(ctx, part) {
+  if (!(groupsOf(ctx).controls ?? []).includes(part)) return false;
+  const at = /** @type {any} */ (ctx).C?.MAP?.[part]?.at ?? {};
+  /** @param {string} prop */
+  const readsSize = prop =>
+    Object.values(at[prop] ?? {}).some(v =>
+      /var\(\s*--size-element-(sm|md|lg)\b/.test(String(v)),
+    );
+  return readsSize('min-height') && !readsSize('height');
+}
+
+/** The sizes a control has, each with its own height token. */
+export const CONTROL_SIZES = /** @type {const} */ (['sm', 'md', 'lg']);
+
+/**
+ * The size a control-height setting is for: the size its `--when` names,
+ * else the default size; null for a variant that is not a size.
+ * @param {string | null | undefined} when
+ * @returns {'sm' | 'md' | 'lg' | null}
+ */
+function controlSizeOf(when) {
+  if (when == null) return 'md';
+  const m = /^size:(sm|md|lg)$/.exec(String(when));
+  return m ? /** @type {'sm' | 'md' | 'lg'} */ (m[1]) : null;
+}
+
+/**
+ * A height set on a control is the height every control takes at that
+ * size: buttons, inputs, selectors and input groups share one height at
+ * each size. So the setting a `set` of a height on controls writes is the
+ * size's token on the controls group, at the size its `--when` names (the
+ * default size without one). Null for any other setting: one with
+ * `--only` or a state, on a part that is not a control, or with a variant
+ * that is not a size.
+ * @param {Ctx} ctx
+ * @param {Setting} s
+ * @returns {{setting: Setting, size: 'sm' | 'md' | 'lg', token: string, own: boolean} | null}
+ */
+export function sharedControlHeight(ctx, s) {
+  if (s.source !== 'property' || !s.on || s.state) return null;
+  if (!CONTROL_HEIGHT_PROPS.test(kebab(String(s.thing)))) return null;
+  if (!namesControls(ctx, s.on)) return null;
+  // (With --only, one control: its own size token, on it alone.)
+  if (s.only && !(groupsOf(ctx).controls ?? []).includes(s.on)) return null;
+  const size = controlSizeOf(s.when);
+  if (!size) return null;
+  const token = `--size-element-${size}`;
+  if (!(token in (ctx.project.core.tokenDefaults ?? {}))) return null;
+  return {
+    size,
+    token,
+    own: !!s.only,
+    setting: /** @type {Setting} */ ({
+      thing: token,
+      value: String(s.value),
+      source: 'token',
+      on: s.only ? s.on : 'controls',
+      // (A member of a group that spreads keeps to itself with only.)
+      ...(s.only && onlyMeans(s.on) === 'member' ? {only: true} : {}),
+      ...(s.mode ? {mode: s.mode} : {}),
+    }),
+  };
+}
+
+/**
+ * Whether a value can be a control's height: a length, or a CSS function
+ * that gives one. A word (auto, fit-content) cannot be a size token, which
+ * Core reads inside its own sums.
+ * @param {string} v
+ */
+export function controlHeightValue(v) {
+  const x = String(v).trim();
+  return lengthPx(x) != null || /^(calc|var|min|max|clamp)\(/.test(x);
+}
+
+/**
+ * Whether `--on` names controls: a control, the controls group, or a group
+ * whose members are controls (inputs, whose text area sizes itself by its
+ * rows, holds controls too).
+ * @param {Ctx} ctx
+ * @param {string} on
+ */
+export function namesControls(ctx, on) {
+  const controls = new Set(groupsOf(ctx).controls ?? []);
+  if (controls.size < 2) return false;
+  return membersOf(ctx, on).some(t => controls.has(t));
+}
+
+/**
+ * Whether a saved setting sets the height of some controls at a size:
+ * a height (not `--only`, not in a state) that reaches a control, for that
+ * size or for every size, or that size's token on controls. A height on
+ * another part reaches controls when it spreads to them (a text area's
+ * height reaches the inputs drawn alike).
+ * @param {Ctx} ctx
+ * @param {Setting} x
+ * @param {'sm' | 'md' | 'lg'} size
+ */
+export function setsControlHeight(ctx, x, size) {
+  if (x.state || x.only || !x.on) return false;
+  // (A size token on one control is that control's own height, as --only
+  // gives it; on a group it is the height of the controls in it.)
+  if (x.source === 'token')
+    return (
+      !!groupsOf(ctx)[x.on] &&
+      namesControls(ctx, x.on) &&
+      x.thing === `--size-element-${size}` &&
+      x.when == null
+    );
+  if (
+    x.source !== 'property' ||
+    !CONTROL_HEIGHT_PROPS.test(kebab(String(x.thing))) ||
+    (x.when != null && x.when !== `size:${size}`)
+  )
+    return false;
+  const controls = new Set(groupsOf(ctx).controls ?? []);
+  return partsOf(ctx, x).some(t => controls.has(t));
+}
+
+/**
+ * The saved settings that give some controls a height at a size the other
+ * controls do not take: a height on one control (a button 31px tall at
+ * every size while the inputs follow the size tokens), or a size token on
+ * some controls only. Each with its controls' height at each size it
+ * splits and the other controls' heights there, and the line that makes it
+ * every control's height at its size.
+ * @param {Ctx} ctx
+ * @param {ThemeData} data
+ * @param {Record<string, string>} resolved the theme's resolved tokens (one mode)
+ * @returns {Array<{setting: Setting, part: string, reaches: string[], at: Array<{size: string, value: string, others: string[]}>, line: Setting}>}
+ */
+export function controlHeightSplits(ctx, data, resolved) {
+  const controls = groupsOf(ctx).controls ?? [];
+  if (controls.length < 2) return [];
+  /**
+   * A control's height at a size: the last saved setting that sets it,
+   * else the size's token as the theme resolves it.
+   * @param {string} part @param {'sm' | 'md' | 'lg'} size
+   */
+  const heightOf = (part, size) => {
+    const last = data.settings
+      .filter(
+        x => setsControlHeight(ctx, x, size) && partsOf(ctx, x).includes(part),
+      )
+      .at(-1);
+    return {
+      setting: last ?? null,
+      value: String(last?.value ?? resolved[`--size-element-${size}`] ?? ''),
+    };
+  };
+  /** @type {Map<Setting, {part: string, reaches: string[], at: Array<{size: string, value: string, others: string[]}>}>} */
+  const splits = new Map();
+  for (const size of CONTROL_SIZES) {
+    const heights = controls.map(t => ({part: t, ...heightOf(t, size)}));
+    for (const h of heights) {
+      if (!h.setting || h.setting.on === 'controls') continue;
+      const others = [
+        ...new Set(
+          heights
+            .filter(o => o.setting !== h.setting && o.value !== h.value)
+            .map(o => o.value),
+        ),
+      ];
+      if (!others.length) continue;
+      const known = splits.get(h.setting) ?? {
+        part: String(h.setting.on),
+        reaches: heights.filter(o => o.setting === h.setting).map(o => o.part),
+        at: [],
+      };
+      if (!known.at.some(a => a.size === size))
+        known.at.push({size, value: h.value, others});
+      splits.set(h.setting, known);
+    }
+  }
+  return [...splits].map(([setting, v]) => ({
+    setting,
+    ...v,
+    // A height set on a part that is not a control keeps to its part
+    // (--only); one set on controls becomes every control's height.
+    line: /** @type {Setting} */ ({
+      thing: setting.source === 'token' ? 'height' : setting.thing,
+      value: String(setting.value),
+      source: 'property',
+      on: String(setting.on),
+      ...(namesControls(ctx, String(setting.on)) ? {} : {only: true}),
+      ...(setting.when ? {when: setting.when} : {}),
+      ...(setting.source === 'token'
+        ? {when: `size:${/^--size-element-(\w+)$/.exec(setting.thing)?.[1]}`}
+        : {}),
+      ...(setting.mode ? {mode: setting.mode} : {}),
+    }),
+  }));
+}
+
+/**
  * The parts a setting styles: the group when `--on` names one, the whole
  * group of an always-alike member unless `--only`, else the one part.
  * @param {Ctx} ctx
@@ -4537,12 +4750,21 @@ export function partsOf(ctx, s) {
         return Array.isArray(vals) && vals.map(String).includes(value);
       });
   };
+  // A height set on a member that is not a control (a text area, which
+  // sizes itself by its rows) never reaches the controls: they take their
+  // height from the size tokens they share.
+  const controls = CONTROL_HEIGHT_PROPS.test(kebab(String(s.thing)))
+    ? new Set(groupsOf(ctx).controls ?? [])
+    : null;
+  const keepsOwnHeight = (/** @type {string} */ m) =>
+    !controls || controls.has(String(s.on)) || !controls.has(m);
   if (fam && onlyMeans(s.on) === 'member' && !s.only)
     return spread(
       (groupsOf(ctx)[fam] ?? [])
         .filter(has)
         .filter(m => drawnAlike(ctx, s, m))
-        .filter(takesWhen),
+        .filter(takesWhen)
+        .filter(keepsOwnHeight),
     );
   return [s.on];
 }
@@ -7522,6 +7744,16 @@ export function compileTheme(ctx, data, base) {
           for (const tok of colorTokensReached(ctx.C, t))
             if (!new RegExp(`var\\(\\s*${tok}\\s*[,)]`).test(String(s.value)))
               putComp(s, t, tok, s.value);
+        // A control that grows with its content takes its top and bottom
+        // padding from its size's height, so it keeps the height the other
+        // controls share: only the inline sides of a padding reach it.
+        if (/^padding(-|$)/.test(kebab(s.thing)) && growsWithContent(ctx, t)) {
+          const sides = paddingSides(kebab(s.thing), String(s.value));
+          for (const [x, v] of Object.entries(sides))
+            if (/^(left|right|inline-(start|end))$/.test(x))
+              putComp(s, t, camel(`padding-${x}`), v);
+          continue;
+        }
         // A padding on a part whose box reads Core's padding variables is
         // resolved with the rest of that part's padding, below.
         if (padVars(t) && /^padding(-|$)/.test(kebab(s.thing))) {

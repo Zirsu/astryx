@@ -13542,11 +13542,12 @@ function badgeStyleProblems(ctx, data, res, base) {
           !!x.on &&
           partsOf(ctx, x).includes('badge'),
       );
-    // (The build repeats a one-mode setting on each variant's rule after
-    // the variant's own, so a one-mode setting wins first. Then a setting
-    // for the variant wins over one for every badge. Then the last wins.)
+    // (The build writes every one-mode setting into the variant's mode
+    // block, after the variant's own rule, so a one-mode setting wins
+    // first and, among those, the last. Without a mode, a setting for the
+    // variant wins over one for every badge. On a tie the last wins.)
     const rank = (/** @type {any} */ x) =>
-      (x.mode ? 2 : 0) + (x.when === `variant:${variant}` ? 1 : 0);
+      x.mode ? 2 : x.when === `variant:${variant}` ? 1 : 0;
     return (
       list
         .filter(x => x.when == null || x.when === `variant:${variant}`)

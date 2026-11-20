@@ -595,4 +595,44 @@ describe('the badges dial', () => {
       /variant teal, badges solid\) is [\d.]+:1 in light/,
     );
   }, 240_000);
+
+  it('of two one-mode badge settings, the later one is checked, as the build draws it', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('twomode', {cwd, like: 'neutral'});
+    await themeEditSet('twomode', 'badges', 'solid', {cwd});
+    await themeEditSet('twomode', 'color', '#ffffff', {
+      cwd,
+      on: 'badge',
+      when: 'variant:blue',
+      mode: 'light',
+    });
+    const r = /** @type {any} */ (
+      await themeEditSet('twomode', 'color', '#111111', {
+        cwd,
+        on: 'badge',
+        mode: 'light',
+      })
+    );
+    expect(JSON.stringify(r.data.problems ?? [])).toMatch(
+      /variant blue, badges solid\) is [\d.]+:1 in light/,
+    );
+    await themeEditNew('twofill', {cwd, like: 'neutral'});
+    await themeEditSet('twofill', 'badges', 'solid', {cwd});
+    await themeEditSet('twofill', 'background-color', '#003978', {
+      cwd,
+      on: 'badge',
+      when: 'variant:teal',
+      mode: 'light',
+    });
+    const f = /** @type {any} */ (
+      await themeEditSet('twofill', 'background-color', '#ffffff', {
+        cwd,
+        on: 'badge',
+        mode: 'light',
+      })
+    );
+    expect(JSON.stringify(f.data.problems ?? [])).toMatch(
+      /variant teal, badges solid\) is [\d.]+:1 in light/,
+    );
+  }, 240_000);
 });

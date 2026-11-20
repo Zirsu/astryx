@@ -2396,6 +2396,53 @@ function isShadow(value) {
 }
 
 /**
+ * The tokens a control height written as a size token reads on its way
+ * back to that token, ending with it; null when it never reads it. A
+ * custom property's var() resolves on the element that sets it, so only
+ * the tokens set where this one is written are followed: on the controls
+ * group, and on the one control for its own height (where its own tokens
+ * win).
+ * @param {import('./_settings.mjs').ThemeData} data
+ * @param {{token: string, own: boolean, setting: import('./_settings.mjs').Setting}} asToken
+ * @param {string} value
+ * @returns {string[] | null}
+ */
+function heightTokenLoop(data, asToken, value) {
+  const scopes = asToken.own ? ['controls', asToken.setting.on] : ['controls'];
+  /** @type {Map<string, string>} */
+  const held = new Map();
+  for (const on of scopes)
+    for (const x of data.settings)
+      if (
+        x.source === 'token' &&
+        x.on === on &&
+        !x.when &&
+        !x.state &&
+        (x.mode ?? null) === (asToken.setting.mode ?? null)
+      )
+        held.set(x.thing, String(x.value));
+  held.set(asToken.token, value);
+  /** @param {string} v */
+  const refs = v =>
+    [
+      ...v.matchAll(new RegExp(String.raw`var\(\s*(${CUSTOM_PROPERTY})`, 'gi')),
+    ].map(m => m[1]);
+  const seen = new Set();
+  /** @param {string} v @param {string[]} path @returns {string[] | null} */
+  const walk = (v, path) => {
+    for (const t of refs(v)) {
+      if (t === asToken.token) return [...path, t];
+      if (seen.has(t) || !held.has(t)) continue;
+      seen.add(t);
+      const found = walk(/** @type {string} */ (held.get(t)), [...path, t]);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(value, []);
+}
+
+/**
  * Refuse a value that would read the token itself, through other tokens.
  * A token set on a part (`--on`) overrides only inside that part: there
  * it reads the part's own settings first and the whole theme's after, and
@@ -5416,14 +5463,13 @@ function checkOne(
       {run: [`${HOW} height`]},
     );
   // (The height is written as that size's token: a value that reads the
-  // same token would read itself.)
-  if (
-    asToken &&
-    new RegExp(`var\\(\\s*${asToken.token}\\b`).test(String(value))
-  )
+  // token, itself or through the tokens set on the controls, would read
+  // itself.)
+  const loop = asToken ? heightTokenLoop(data, asToken, String(value)) : null;
+  if (asToken && loop)
     refuse(
       E.ERR_THEME_BAD_VALUE,
-      `${value} reads ${asToken.token}, which is the token this height is written as, so it would read itself: give a length, as in ${P} set ${slug} height <length> --on ${s.on}${asToken.own ? ' --only' : ''}.`,
+      `${value} reads ${loop.length > 1 ? `${loop.slice(0, -1).join(', which reads ')}, which reads ` : ''}${asToken.token}, which is the token this height is written as, so it would read itself: give a length, as in ${P} set ${slug} height <length> --on ${s.on}${s.when ? ` --when ${s.when}` : ''}${asToken.own ? ' --only' : ''}.`,
       {run: [`${HOW} height`]},
     );
   // A font role in other letters (Body, CODE) is that role.

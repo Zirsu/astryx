@@ -632,4 +632,23 @@ describe('one control height per size', () => {
       /\.astryx-file-input\[data-mode="dropzone"\][^{}]*\{[^{}]*padding-top:\s*20px/,
     );
   }, 240_000);
+
+  it('a height that reads a size token set to read its own token back is refused, with or without --only', async ctx => {
+    if (needBases(ctx)) return;
+    for (const only of [false, true]) {
+      const slug = only ? 'crossown' : 'cross';
+      const flags = {cwd, on: 'button', ...(only ? {only: true} : {})};
+      await themeEditNew(slug, {cwd, like: 'neutral'});
+      await themeEditSet(slug, 'height', 'var(--size-element-lg)', flags);
+      await expect(
+        themeEditSet(slug, 'height', 'var(--size-element-md)', {
+          ...flags,
+          when: 'size:lg',
+        }),
+      ).rejects.toThrow(
+        /reads --size-element-md, which reads --size-element-lg, which is the token this height is written as/,
+      );
+      expect(saved(slug).settings).toHaveLength(1);
+    }
+  }, 240_000);
 });

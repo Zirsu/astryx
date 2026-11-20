@@ -67,6 +67,7 @@ const CLI_LAYER_TYPES = {
   manifest: ['manifest'],
   'theme build': ['theme.build.batch'],
   'theme add': ['theme.list'],
+  'experimental theme compile': ['themeEdit.compile'],
   'experimental theme': ['help'],
   'experimental theme editor': ['help'],
   'experimental theme preview': ['help'],

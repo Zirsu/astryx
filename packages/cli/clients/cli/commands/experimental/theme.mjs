@@ -49,6 +49,7 @@ import {
   themeEditSet,
   themeEditShow,
   themeEditUndo,
+  themeEditCompile,
 } from '../../../../api/theme-edit/theme-edit.mjs';
 import {
   builtInThemes,
@@ -2829,8 +2830,78 @@ export function registerExperimentalTheme(group, program) {
       fontHelp: editorFontHelp,
       install: editorInstall,
       colorModes: editorColorModes,
+      traits: (files, o) => compileFromTraits(program, files, o),
     },
   );
+}
+
+/** The build flags --traits does not take: it writes a new theme. */
+const NOT_WITH_TRAITS = /** @type {const} */ ([
+  ['out', '--out'],
+  ['check', '--check'],
+  ['watch', '--watch'],
+  ['family', '--family'],
+  ['familyKey', '--family-key'],
+  ['iconsSpecifier', '--icons-specifier'],
+]);
+
+/**
+ * `experimental theme compile <name> --traits '<json>'`: a new theme from
+ * traits (`themeEditCompile`).
+ * @param {import('commander').Command} program
+ * @param {string[]} names
+ * @param {Record<string, unknown>} o
+ */
+function compileFromTraits(program, names, o) {
+  const clash = NOT_WITH_TRAITS.find(
+    ([k]) => o[k] !== undefined && o[k] !== false,
+  );
+  if (clash || names.length !== 1)
+    return cliError(
+      clash
+        ? `--traits writes a new theme, so it does not take ${clash[1]}.`
+        : `--traits takes one name, the new theme's; got ${names.length}: ${names.join(' ')}.`,
+      {
+        code: ERROR_CODES.ERR_INVALID_ARGUMENT,
+        suggestions: [
+          {
+            name: cmd(
+              `${PREFIX} compile acme --traits '{"page": "#f7f5f0", "accent": "#c2410c", "corners": 4}'`,
+            ),
+            reason: 'a theme from traits',
+          },
+        ],
+      },
+    );
+  return run(
+    program,
+    () =>
+      themeEditCompile(names[0], /** @type {string} */ (o.traits), {
+        cwd: process.cwd(),
+      }),
+    r => compiledLines(r.data),
+  );
+}
+
+/**
+ * The text receipt of a theme compiled from traits.
+ * @param {import('../../../../api/theme-edit/theme-edit.type.mjs').ThemeEditCompileResponse['data']} d
+ */
+function compiledLines(d) {
+  const {problems, fixed} = d.check;
+  return [
+    `[ok] Wrote ${d.file}: ${d.colors} colors in light and dark, ${d.values} other values, ${d.parts.length} parts styled.`,
+    `Built it and made it the app's theme in ${d.module}.${d.look === 'both' ? '' : ` One ${d.look} look: the app shows it in ${d.look} mode.`}`,
+    problems.length
+      ? `[fail] theme check: ${problems.length} problem${problems.length === 1 ? '' : 's'} left${fixed.length ? ` after ${fixed.length} fixes` : ''}: ${problems
+          .slice(0, 8)
+          .map(p => p.message)
+          .join('; ')}`
+      : `[ok] theme check: clean${fixed.length ? ` after ${fixed.length} fixes written into the file` : ''}.`,
+    ...d.check.notes,
+    ...d.notes,
+    `Next: the file is yours. Edit any line, then run \`${cmd(`${PREFIX} check ${d.theme}`)}\`.`,
+  ];
 }
 
 /** How many problems the text lists before it counts the rest. */

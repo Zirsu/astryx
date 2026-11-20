@@ -77,6 +77,8 @@ const CLI_LAYER_RESPONSE_TYPES = {
   manifest: ['manifest'],
   'theme build': ['theme.build.batch'],
   'theme add': ['theme.list'],
+  // With --traits, compile writes a new theme and answers with that.
+  'experimental theme compile': ['themeEdit.compile'],
   // The experimental theme groups answer a bare --json with their help.
   'experimental theme': ['help'],
   'experimental theme editor': ['help'],

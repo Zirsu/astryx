@@ -651,4 +651,32 @@ describe('one control height per size', () => {
       expect(saved(slug).settings).toHaveLength(1);
     }
   }, 240_000);
+
+  it('a carried height reads the size tokens as they were before the change, not as it sets them', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('carrynew', {cwd, like: 'neutral'});
+    const data = saved('carrynew');
+    data.settings.push({
+      thing: 'height',
+      value: 'calc(var(--size-element-sm) + 4px)',
+      source: 'property',
+      on: 'button',
+    });
+    save('carrynew', data);
+    await themeEditSet('carrynew', 'height', '25px', {
+      cwd,
+      on: 'button',
+      when: 'size:sm',
+    });
+    const tokens = Object.fromEntries(
+      saved('carrynew')
+        .settings.filter((/** @type {any} */ x) => x.on === 'controls')
+        .map((/** @type {any} */ x) => [x.thing, x.value]),
+    );
+    expect(tokens).toEqual({
+      '--size-element-sm': '25px',
+      '--size-element-md': 'calc(28px + 4px)',
+      '--size-element-lg': 'calc(28px + 4px)',
+    });
+  }, 240_000);
 });

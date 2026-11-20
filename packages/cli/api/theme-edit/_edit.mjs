@@ -6172,6 +6172,9 @@ async function changeOnce(
       s = {...asSet.setting, value: s.value};
   }
   let k = keyOf(s);
+  // (The settings as the theme held them before this change: what a carried
+  // height read there.)
+  const settingsBefore = [...data.settings];
   // (A saved control height the shared one gives way to is replaced below,
   // with the sizes it keeps.)
   if (
@@ -6691,7 +6694,7 @@ async function changeOnce(
       /var\(\s*(--size-element-(?:sm|md|lg))\s*(?:,[^()]*)?\)/g,
       (_, token) => {
         const held = String(
-          data.settings
+          settingsBefore
             .filter(
               y =>
                 y.source === 'token' &&

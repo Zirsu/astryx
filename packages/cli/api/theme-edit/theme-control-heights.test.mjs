@@ -914,4 +914,31 @@ describe('one control height per size', () => {
       ),
     ).toEqual([]);
   }, 240_000);
+
+  it('a shared height replaces a height kept on one control at that size, and says so', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('ownshared', {cwd, like: 'neutral'});
+    await themeEditSet('ownshared', 'height', '40px', {
+      cwd,
+      on: 'button',
+      only: true,
+    });
+    const r = /** @type {any} */ (
+      await themeEditSet('ownshared', 'height', '31px', {
+        cwd,
+        on: 'text-input',
+      })
+    );
+    expect(saved('ownshared').settings).toEqual([
+      expect.objectContaining({
+        thing: '--size-element-md',
+        value: '31px',
+        on: 'controls',
+      }),
+    ]);
+    expect(r.data.notes.join('\n')).toMatch(
+      /it replaces height = 40px on button, which was kept on button alone/,
+    );
+    expect(partsSetting('ownshared', '--size-element-md', '40px')).toEqual([]);
+  }, 240_000);
 });

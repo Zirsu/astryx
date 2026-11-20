@@ -6755,6 +6755,57 @@ async function changeOnce(
         }),
       ];
     });
+  // A shared height replaces the heights kept on one control at that size
+  // too (its own size token, or a height saved with --only): every control
+  // at that size takes the one height. One kept for every size stays that
+  // control's own height at the other sizes.
+  /** @type {import('./_settings.mjs').Setting[]} */
+  const ownHeightsReplaced =
+    sharedHeight && !sharedHeight.own
+      ? data.settings.filter(
+          x =>
+            x !== s &&
+            keyOf(x) !== keyOf(s) &&
+            !x.state &&
+            (groupsOf(ctx).controls ?? []).includes(String(x.on)) &&
+            ((x.source === 'token' &&
+              x.thing === sharedHeight.token &&
+              x.when == null) ||
+              (x.source === 'property' &&
+                x.only === true &&
+                isControlHeight(ctx, x) &&
+                (x.when == null || x.when === `size:${sharedHeight.size}`))),
+        )
+      : [];
+  if (sharedHeight && ownHeightsReplaced.length)
+    data.settings = data.settings.flatMap(x => {
+      if (!ownHeightsReplaced.includes(x)) return [x];
+      const value =
+        x.source === 'property' && x.when == null
+          ? carried(String(x.value))
+          : null;
+      if (value == null) return [];
+      return CONTROL_SIZES.filter(
+        z =>
+          z !== sharedHeight.size &&
+          !data.settings.some(
+            y =>
+              y.source === 'token' &&
+              y.thing === `--size-element-${z}` &&
+              y.on === x.on,
+          ),
+      ).map(
+        z =>
+          /** @type {import('./_settings.mjs').Setting} */ ({
+            thing: `--size-element-${z}`,
+            value,
+            source: 'token',
+            on: String(x.on),
+            ...(onlyMeans(String(x.on)) === 'member' ? {only: true} : {}),
+            ...(x.mode ? {mode: x.mode} : {}),
+          }),
+      );
+    });
   // A height kept on one control (--only) replaces the plain heights saved
   // for that control at its size, which would beat its own size token. One
   // set on the control alone goes; one set on a group (the inputs) stays on
@@ -7332,7 +7383,7 @@ async function changeOnce(
                     ? `; at ${left.join(' and ')} the controls keep their own heights (set one with --when size:${left[0]})`
                     : '';
                 })()
-          }${heightsReplaced.length ? `; it replaces ${heightsReplaced.map(describe).join(', ')} at ${sharedHeight.size}` : ''}${heightsKept.length ? `, which stays every control's height at ${[...new Set(heightsKept)].join(' and ')}` : ''}${heightsLeftOn.length ? `; ${heightsLeftOn.map(x => `${x.on} keeps ${x.value}`).join(', ')}, as ${heightsLeftOn.length === 1 ? 'it is not a control' : 'they are not controls'}` : ''}${(() => {
+          }${heightsReplaced.length ? `; it replaces ${heightsReplaced.map(describe).join(', ')} at ${sharedHeight.size}` : ''}${ownHeightsReplaced.length ? `; it replaces ${ownHeightsReplaced.map(x => `${x.source === 'token' ? 'height' : x.thing} = ${x.value} on ${x.on}, which was kept on ${x.on} alone`).join('; ')}` : ''}${heightsKept.length ? `, which stays every control's height at ${[...new Set(heightsKept)].join(' and ')}` : ''}${heightsLeftOn.length ? `; ${heightsLeftOn.map(x => `${x.on} keeps ${x.value}`).join(', ')}, as ${heightsLeftOn.length === 1 ? 'it is not a control' : 'they are not controls'}` : ''}${(() => {
             const notControls = notControlsReached(ctx, heightAsked);
             return notControls.length
               ? `; ${notControls.join(', ')} ${notControls.length === 1 ? 'is not a control and keeps its' : 'are not controls and keep their'} own height (for this height there too: ${notControls.map(t => `${P} set ${slug} height ${heightAsked.value} --on ${t}${heightAsked.when ? ` --when ${heightAsked.when}` : ''}`).join(', ')})`

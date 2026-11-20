@@ -557,4 +557,42 @@ describe('the badges dial', () => {
     );
     expect(shown).toMatch(/badge[^\]]*still a full pill/);
   }, 240_000);
+
+  it("a one-mode badge color or fill beats a variant's own in the check, as it does in the build", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('onemode', {cwd, like: 'neutral'});
+    await themeEditSet('onemode', 'color', '#ffffff', {
+      cwd,
+      on: 'badge',
+      when: 'variant:blue',
+    });
+    await themeEditSet('onemode', 'badges', 'solid', {cwd});
+    const r = /** @type {any} */ (
+      await themeEditSet('onemode', 'color', '#111111', {
+        cwd,
+        on: 'badge',
+        mode: 'light',
+      })
+    );
+    expect(JSON.stringify(r.data.problems ?? [])).toMatch(
+      /variant blue, badges solid\) is [\d.]+:1 in light/,
+    );
+    await themeEditNew('onefill', {cwd, like: 'neutral'});
+    await themeEditSet('onefill', 'badges', 'solid', {cwd});
+    await themeEditSet('onefill', 'background-color', '#003978', {
+      cwd,
+      on: 'badge',
+      when: 'variant:teal',
+    });
+    const f = /** @type {any} */ (
+      await themeEditSet('onefill', 'background-color', '#ffffff', {
+        cwd,
+        on: 'badge',
+        mode: 'light',
+      })
+    );
+    expect(JSON.stringify(f.data.problems ?? [])).toMatch(
+      /variant teal, badges solid\) is [\d.]+:1 in light/,
+    );
+  }, 240_000);
 });

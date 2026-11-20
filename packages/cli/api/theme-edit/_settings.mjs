@@ -13509,9 +13509,8 @@ function buttonStyleProblems(ctx, data, res) {
  * the one the build chose, from the base's colors. A fill that is
  * see-through or none is measured over the page and the surface. Below 4.5:1
  * is a problem, fixed with the nearest color that reads there, set on that
- * variant's text in that mode. A variant whose text the theme sets for that
- * variant itself is the theme's own choice, measured by the checks for the
- * settings it makes.
+ * variant's text in that mode. A text or fill the theme sets is measured
+ * where it wins in the built CSS, on the other side of the pair.
  * @param {Ctx} ctx
  * @param {ThemeData} data
  * @param {{light: Record<string, string>, dark: Record<string, string>}} res
@@ -13528,8 +13527,7 @@ function badgeStyleProblems(ctx, data, res, base) {
     modes.length > 1 ? ` --mode ${m}` : '';
   /**
    * The setting the theme makes on the badge for a property that CSS draws,
-   * in a mode, with no state: one for that variant wins over one for every
-   * variant, and of those the last.
+   * in a mode, with no state.
    * @param {RegExp} thing @param {string} variant @param {string} m
    */
   const own = (thing, variant, m) => {
@@ -13544,10 +13542,19 @@ function badgeStyleProblems(ctx, data, res, base) {
           !!x.on &&
           partsOf(ctx, x).includes('badge'),
       );
+    // (The build repeats a one-mode setting on each variant's rule after
+    // the variant's own, so a one-mode setting wins first. Then a setting
+    // for the variant wins over one for every badge. Then the last wins.)
+    const rank = (/** @type {any} */ x) =>
+      (x.mode ? 2 : 0) + (x.when === `variant:${variant}` ? 1 : 0);
     return (
-      list.find(x => x.when === `variant:${variant}`) ??
-      list.find(x => x.when == null) ??
-      null
+      list
+        .filter(x => x.when == null || x.when === `variant:${variant}`)
+        .reduce(
+          (/** @type {any} */ best, x) =>
+            !best || rank(x) > rank(best) ? x : best,
+          null,
+        ) ?? null
     );
   };
   /** A value as one color in a mode. @param {string} v @param {'light' | 'dark'} m */

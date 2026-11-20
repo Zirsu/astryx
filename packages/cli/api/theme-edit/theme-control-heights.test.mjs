@@ -941,4 +941,31 @@ describe('one control height per size', () => {
     );
     expect(partsSetting('ownshared', '--size-element-md', '40px')).toEqual([]);
   }, 240_000);
+
+  it('a saved --only height on a part that is not a control, beside a plain one, gives way to the later and the theme keeps opening', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('cardonly', {cwd, like: 'neutral'});
+    const data = saved('cardonly');
+    data.settings.push(
+      {
+        thing: 'height',
+        value: '64px',
+        source: 'property',
+        on: 'card',
+        only: true,
+      },
+      {thing: 'height', value: '56px', source: 'property', on: 'card'},
+    );
+    save('cardonly', data);
+    await themeEditSet('cardonly', 'corners', 'round', {cwd});
+    await themeEditSet('cardonly', 'spacing', 'roomy', {cwd});
+    await themeEditShow('cardonly', {cwd});
+    expect(
+      saved('cardonly').settings.filter(
+        (/** @type {any} */ x) => x.thing === 'height' && x.on === 'card',
+      ),
+    ).toEqual([
+      {thing: 'height', value: '56px', source: 'property', on: 'card'},
+    ]);
+  }, 240_000);
 });

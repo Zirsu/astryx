@@ -2383,6 +2383,18 @@ function readMeaninglessOnly(data, notes) {
     read.add(s);
     notes.push(onlyReadNote(s));
   }
+  dropEarlierOfRead(data, read, notes);
+}
+
+/**
+ * Read without its `only`, an entry can fall on the place of another (a
+ * plain one beside it): the later one is the one the build shows, so it is
+ * kept, and the earlier one is left out and named, never saved twice.
+ * @param {any} data
+ * @param {Set<any>} read the entries read without their `only`
+ * @param {string[]} notes
+ */
+function dropEarlierOfRead(data, read, notes) {
   if (!read.size) return;
   /** @type {Map<string, any>} */
   const last = new Map();
@@ -2422,12 +2434,18 @@ function onlyReadNote(s) {
  * @param {ThemeData} data
  */
 function readSavedOnly(ctx, data) {
+  /** @type {Set<any>} */
+  const read = new Set();
+  const notes = ENTRY_NOTES.get(data) ?? [];
   for (const s of data.settings ?? []) {
     if (!s || s.only !== true || typeof s.on !== 'string') continue;
     if (onlyMeans(s.on) !== 'own' || onlyFits(s, ctx)) continue;
     delete s.only;
-    ENTRY_NOTES.get(data)?.push(onlyReadNote(s));
+    read.add(s);
+    notes.push(onlyReadNote(s));
   }
+  dropEarlierOfRead(data, read, notes);
+  if (!ENTRY_NOTES.has(data)) ENTRY_NOTES.set(data, notes);
 }
 
 /** @type {WeakMap<object, string[]>} */

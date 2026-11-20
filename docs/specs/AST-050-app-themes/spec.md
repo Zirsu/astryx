@@ -751,7 +751,10 @@ token on the `controls` group: the size its `--when` names, `md` without one.
 It replaces the other heights set on controls at that size, and the result
 says so. A replaced height stays on the parts it reached that are not
 controls, and a replaced height that was set for every size stays every
-control's height at the other sizes, as the value it showed there. A height set with
+control's height at the other sizes, as the value it showed there. A height set for every control
+also replaces, at that size, the heights kept on one control (its own size
+token or an `--only` height); one kept for every size stays that control's
+own height at the other sizes. A height set with
 `--only` is written as that control's own size token, on it alone, and
 replaces the plain heights saved for that control at that size; one saved on
 a group stays on the group's other parts. `--only` keeps a height on one

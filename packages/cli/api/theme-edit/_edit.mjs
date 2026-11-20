@@ -75,6 +75,7 @@ import {
   sharedControlHeight,
   setsControlHeight,
   CONTROL_SIZES,
+  partHasWhen,
   namesControls,
   growsWithContent,
   loadTheme,
@@ -5571,17 +5572,9 @@ async function change(sub, slug, thing, value, options) {
  */
 function notControlsReached(ctx, x) {
   const controls = new Set(groupsOf(ctx).controls ?? []);
-  /** @param {string} t */
-  const hasWhen = t =>
-    x.when == null ||
-    String(x.when)
-      .split('+')
-      .every(term => {
-        const [axis, value] = term.split(':');
-        const vals = /** @type {any} */ (ctx).C?.variantValues?.(t)?.[axis];
-        return Array.isArray(vals) && vals.map(String).includes(value);
-      });
-  return partsOf(ctx, x).filter(t => !controls.has(t) && hasWhen(t));
+  return partsOf(ctx, x).filter(
+    t => !controls.has(t) && partHasWhen(ctx, t, x.when),
+  );
 }
 
 /**
@@ -6685,6 +6678,10 @@ async function changeOnce(
                 y !== x &&
                 !heightsReplaced.includes(y) &&
                 setsControlHeight(ctx, y, size),
+            ) &&
+            // (A value that reads that size's token would read itself.)
+            !new RegExp(`var\\(\\s*--size-element-${size}\\b`).test(
+              String(x.value),
             ),
         ).map(size => {
           heightsKept.push(size);
@@ -7613,7 +7610,7 @@ async function changeOnce(
     const grows = partsOf(ctx, s).filter(t => growsWithContent(ctx, t));
     if (grows.length)
       notes.push(
-        `${grows.join(', ')} ${grows.length > 1 ? 'take their' : 'takes its'} top and bottom padding from ${grows.length > 1 ? 'their' : 'its'} height, so controls keep one height at each size: ${/^padding$/.test(s.thing) ? `only the sides of ${s.thing} reach ${grows.length > 1 ? 'them' : 'it'}` : `${s.thing} does not reach ${grows.length > 1 ? 'them' : 'it'}`}`,
+        `${grows.join(', ')} ${grows.length > 1 ? 'keep' : 'keeps'} Core's top and bottom padding, so a theme's padding never makes ${grows.length > 1 ? 'them' : 'it'} taller than the other controls: ${/^padding$/.test(s.thing) ? `only the sides of ${s.thing} reach ${grows.length > 1 ? 'them' : 'it'}` : `${s.thing} does not reach ${grows.length > 1 ? 'them' : 'it'}`}`,
       );
   }
   // A group kept alike (inputs share one height) loses that when one member

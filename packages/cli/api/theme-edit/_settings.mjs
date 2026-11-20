@@ -4734,6 +4734,25 @@ export function controlHeightSplits(ctx, data, resolved) {
 }
 
 /**
+ * Whether a part has the variant values a `--when` names: every term of it
+ * (`variant:secondary`, joined with `+`) is a value of that part's axis.
+ * No `--when` fits every part.
+ * @param {Ctx} ctx
+ * @param {string} part
+ * @param {string | null | undefined} when
+ */
+export function partHasWhen(ctx, part, when) {
+  if (!when) return true;
+  return String(when)
+    .split(/[+,]/)
+    .every(term => {
+      const [axis, value] = term.split(':');
+      const vals = /** @type {any} */ (ctx).C?.variantValues?.(part)?.[axis];
+      return Array.isArray(vals) && vals.map(String).includes(value);
+    });
+}
+
+/**
  * The parts a setting styles: the group when `--on` names one, the whole
  * group of an always-alike member unless `--only`, else the one part.
  * @param {Ctx} ctx
@@ -4758,16 +4777,8 @@ export function partsOf(ctx, s) {
   // (Set on one member under a condition of its own, "--on selector
   // --when variant:secondary": only the members that have that value
   // take it; the others have no such variant to show it in.)
-  const takesWhen = (/** @type {string} */ m) => {
-    if (m === s.on || !s.when) return true;
-    return String(s.when)
-      .split(',')
-      .every(term => {
-        const [axis, value] = term.split(':');
-        const vals = /** @type {any} */ (ctx).C?.variantValues?.(m)?.[axis];
-        return Array.isArray(vals) && vals.map(String).includes(value);
-      });
-  };
+  const takesWhen = (/** @type {string} */ m) =>
+    m === s.on || partHasWhen(ctx, m, s.when);
   // A height set on a member that is not a control (a text area, which
   // sizes itself by its rows) never reaches the controls: they take their
   // height from the size tokens they share.

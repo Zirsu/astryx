@@ -5396,7 +5396,7 @@ function checkOne(
     if (reached.length && reached.every(t => growsWithContent(ctx, t)))
       refuse(
         E.ERR_THEME_NO_EFFECT,
-        `${s.on} takes its top and bottom padding from its height, so buttons, inputs and selectors keep one height at each size; ${thing} changes nothing on it. Set its height instead: ${P} set ${slug} height <length> --on ${s.on} (every control's height at that size; add --only for ${s.on} alone).`,
+        `${s.on} keeps Core's top and bottom padding, so a theme's padding never makes it taller than the other controls at its size; ${thing} changes nothing on it. Set its height instead: ${P} set ${slug} height <length> --on ${s.on} (every control's height at that size; add --only for ${s.on} alone).`,
         {run: [`${HOW} height`]},
       );
   }
@@ -5405,15 +5405,25 @@ function checkOne(
   // writes as a size token is refused (one predicate with set): a variant
   // that is not a size keeps a plain height. (A saved word height was built
   // as a plain height, and still is.)
+  const asToken =
+    !unset && !saved
+      ? sharedControlHeight(ctx, {...s, source: 'property'})
+      : null;
+  if (asToken && !controlHeightValue(String(value)))
+    refuse(
+      E.ERR_THEME_BAD_VALUE,
+      `${value} is not a size, and a height on ${s.on} ${asToken.own ? `is written as its own size token (${asToken.token})` : 'is the size every control takes (buttons, inputs, selectors, input groups)'}: give a length, as in ${P} set ${slug} height <length> --on ${s.on}${asToken.own ? ' --only' : ''}.`,
+      {run: [`${HOW} height`]},
+    );
+  // (The height is written as that size's token: a value that reads the
+  // same token would read itself.)
   if (
-    !unset &&
-    !saved &&
-    sharedControlHeight(ctx, {...s, source: 'property'}) &&
-    !controlHeightValue(String(value))
+    asToken &&
+    new RegExp(`var\\(\\s*${asToken.token}\\b`).test(String(value))
   )
     refuse(
       E.ERR_THEME_BAD_VALUE,
-      `${value} is not a size, and a height on ${s.on} is the size every control takes (buttons, inputs, selectors, input groups): give a length, as in ${P} set ${slug} height <length> --on ${s.on}.`,
+      `${value} reads ${asToken.token}, which is the token this height is written as, so it would read itself: give a length, as in ${P} set ${slug} height <length> --on ${s.on}${asToken.own ? ' --only' : ''}.`,
       {run: [`${HOW} height`]},
     );
   // A font role in other letters (Body, CODE) is that role.

@@ -748,10 +748,11 @@ never reaches the controls. `show` lists under missed each saved height that
 keeps some controls apart at a size, with the line that makes it every
 control's height there.
 
-A control that grows with its content (a selector) takes its top and bottom
-padding from its size's height, so a padding set on it reaches only its
-sides, and a top or bottom padding alone on it is refused. A control whose
-content is taller than its size's height keeps its content's height.
+A control that grows with its content (a selector, a typeahead, a tokenizer)
+keeps Core's top and bottom padding, so a theme's padding never makes it
+taller than the other controls at its size: a padding set on it reaches only
+its sides, and a new top or bottom padding alone on it is refused. A control
+whose content is taller than its size's height keeps its content's height.
 
 Rejected: a fixed height on one control, which keeps it apart from the others at every size.
 Rejected: the size tokens for the whole theme, which parts that are not controls (a dialog header) read too.

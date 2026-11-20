@@ -349,12 +349,12 @@ describe('one control height per size', () => {
         on: 'selector',
         only: true,
       }),
-    ).rejects.toThrow(/takes its top and bottom padding from its height/);
+    ).rejects.toThrow(/keeps Core's top and bottom padding/);
     const r = /** @type {any} */ (
       await themeEditSet('padtop', 'padding-top', '6px', {cwd, on: 'inputs'})
     );
     expect(JSON.stringify(r.data.notes ?? r.notes ?? r)).toMatch(
-      /selector[^"]*take their top and bottom padding from their height/,
+      /selector[^"]*keep Core's top and bottom padding/,
     );
   }, 240_000);
 
@@ -504,5 +504,24 @@ describe('one control height per size', () => {
     expect(r.data.notes.join('\n')).toMatch(
       /text-area(, [a-z-]+)* (is not a control|are not controls) and keeps? (its|their) own height \(for this height there too: [^\n]* set mixed height 40px --on text-area\b/,
     );
+  }, 240_000);
+
+  it('a height that reads the size token it is written as is refused', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('self', {cwd, like: 'neutral'});
+    await expect(
+      themeEditSet('self', 'height', 'calc(var(--size-element-md) + 4px)', {
+        cwd,
+        on: 'button',
+      }),
+    ).rejects.toThrow(/would read itself/);
+    // Another size's token is not itself.
+    await themeEditSet('self', 'height', 'calc(var(--size-element-sm) + 4px)', {
+      cwd,
+      on: 'button',
+    });
+    expect(saved('self').settings).toEqual([
+      expect.objectContaining({thing: '--size-element-md', on: 'controls'}),
+    ]);
   }, 240_000);
 });

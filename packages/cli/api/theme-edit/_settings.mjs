@@ -2356,8 +2356,9 @@ function readEntryWords(data, early = /** @type {string[]} */ ([])) {
 
 /**
  * An `only` that means nothing where it is saved (on a part styled on its
- * own, onlyMeans: an editor that took --only there saved it) is read as
- * without it, which is how the build applies it, and said once with the
+ * own, onlyMeans: an editor that took --only there saved it; never one
+ * with the shape of a control's own height, onlyHeightShape, which `set`
+ * keeps on a control) is read as without it, which is how the build applies it, and said once with the
  * line that removes it. Read so, an entry can fall on the place of another
  * (a plain one beside it): the later one is the one the build shows, so it
  * is kept, and the earlier one is named.
@@ -2376,12 +2377,10 @@ function readMeaninglessOnly(data, notes) {
       typeof s.on !== 'string'
     )
       continue;
-    if (onlyMeans(s.on) !== 'own') continue;
+    if (onlyMeans(s.on) !== 'own' || onlyHeightShape(s)) continue;
     delete s.only;
     read.add(s);
-    notes.push(
-      `${describe({...s, value: '?'}).replace(' = ?', '')} was saved with only, which changes nothing there (${s.on} is styled on its own already; only ${AUTO_SPREAD.join(' and ')} spread to their group), so it is read as without it; the next change saves it so`,
-    );
+    notes.push(onlyReadNote(s));
   }
   if (!read.size) return;
   /** @type {Map<string, any>} */
@@ -2403,6 +2402,31 @@ function readMeaninglessOnly(data, notes) {
     notes.push(
       `${describe(s)} sits where a later entry of the same setting does, read without only, and that later one is the one that shows; the earlier one is left out`,
     );
+}
+
+/**
+ * The note for a saved `only` read as without it.
+ * @param {any} s
+ */
+function onlyReadNote(s) {
+  return `${describe({...s, value: '?'}).replace(' = ?', '')} was saved with only, which changes nothing there (${s.on} is styled on its own already; only ${AUTO_SPREAD.join(' and ')} spread to their group), so it is read as without it; the next change saves it so`;
+}
+
+/**
+ * Read each saved `only` the settings reader kept for its height shape
+ * (onlyHeightShape) by the whole rule `set` follows, now that Core is read
+ * (onlyFits): on a part that is no control, a bar, it changes nothing, so
+ * it is read as without it, with the reader's note.
+ * @param {Ctx} ctx
+ * @param {ThemeData} data
+ */
+function readSavedOnly(ctx, data) {
+  for (const s of data.settings ?? []) {
+    if (!s || s.only !== true || typeof s.on !== 'string') continue;
+    if (onlyMeans(s.on) !== 'own' || onlyFits(s, ctx)) continue;
+    delete s.only;
+    ENTRY_NOTES.get(data)?.push(onlyReadNote(s));
+  }
 }
 
 /** @type {WeakMap<object, string[]>} */
@@ -2461,9 +2485,25 @@ export function onlyFits(s, ctx) {
   return (
     !!ctx &&
     !!on &&
+    onlyHeightShape(s) &&
     !groupsOf(ctx)[on] &&
     isControlHeight(ctx, s) &&
-    (groupsOf(ctx).controls ?? []).includes(on) &&
+    (groupsOf(ctx).controls ?? []).includes(on)
+  );
+}
+
+/**
+ * Whether a setting has the shape of a control's own height, the part of
+ * {@link onlyFits} that needs no Core: a height (or min-height) on a part,
+ * in no state, at the default size or one size. The settings reader, which
+ * runs before Core is read, keeps a saved `only` of this shape, as `set`
+ * keeps it on a control; `set` and the checks hold the rest of the rule.
+ * @param {any} s
+ */
+export function onlyHeightShape(s) {
+  return (
+    typeof s?.on === 'string' &&
+    /^(?:height|block-size|min-height)$/.test(kebab(String(s.thing ?? ''))) &&
     // (Only where it is written as that control's own size token: a height
     // in a state or under a variant that is not a size stays a plain
     // height, which keeps to its part anyway.)
@@ -14845,11 +14885,13 @@ export function savedStateRead(ctx, s) {
 /**
  * Read each saved entry's state on a part in place, as savedStateRead
  * reads it, with a note: what a change does before it saves the settings,
- * so the file then holds the part's own spelling.
+ * so the file then holds the part's own spelling. A saved `only` is read
+ * by the whole --only rule first (readSavedOnly).
  * @param {Ctx} ctx
  * @param {ThemeData} data
  */
 export function readSavedStates(ctx, data) {
+  readSavedOnly(ctx, data);
   for (const s of data.settings ?? []) {
     const read = savedStateRead(ctx, s);
     const was = SAVED_STATE.get(s) ?? s?.state;

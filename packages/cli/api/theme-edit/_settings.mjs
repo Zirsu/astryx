@@ -11811,25 +11811,13 @@ export async function contrastProblems(ctx, data, res) {
   };
   // (A badge variant a badge style draws is measured by the style's own
   // check, on the pair the build wrote: the general pair reads Core's.)
-  // (Only the variants the saved style draws, and not one whose text the
-  // theme sets for that variant: the general check measures those.)
+  // (Only the variants the saved style draws: the style's check measures
+  // them on the fill the build wrote, with the theme's own colors.)
   const badgeStyle = [...data.settings]
     .reverse()
     .find(x => x.source === 'dial' && x.thing === 'badges' && !x.on);
   const styledBadges = badgeStyle
-    ? new Set(
-        Object.keys(badgeLooks(String(badgeStyle.value))).filter(
-          v =>
-            !data.settings.some(
-              x =>
-                x.source === 'property' &&
-                kebab(x.thing) === 'color' &&
-                x.when === `variant:${v}` &&
-                !!x.on &&
-                partsOf(ctx, x).includes('badge'),
-            ),
-        ),
-      )
+    ? new Set(Object.keys(badgeLooks(String(badgeStyle.value))))
     : null;
   const variantOf = (/** @type {any} */ x) =>
     /^variant:([\w-]+)$/.exec(String(x.when ?? ''))?.[1] ??
@@ -13539,23 +13527,29 @@ function badgeStyleProblems(ctx, data, res, base) {
   const modeFlag = (/** @type {string} */ m) =>
     modes.length > 1 ? ` --mode ${m}` : '';
   /**
-   * The last setting the theme makes on the badge for a property, for every
-   * variant or for one, in a mode, with no state.
+   * The setting the theme makes on the badge for a property that CSS draws,
+   * in a mode, with no state: one for that variant wins over one for every
+   * variant, and of those the last.
    * @param {RegExp} thing @param {string} variant @param {string} m
    */
-  const own = (thing, variant, m) =>
-    [...data.settings]
+  const own = (thing, variant, m) => {
+    const list = [...data.settings]
       .reverse()
-      .find(
+      .filter(
         x =>
           x.source === 'property' &&
           thing.test(kebab(x.thing)) &&
           !x.state &&
           (!x.mode || x.mode === m) &&
-          (x.when == null || x.when === `variant:${variant}`) &&
           !!x.on &&
           partsOf(ctx, x).includes('badge'),
-      ) ?? null;
+      );
+    return (
+      list.find(x => x.when === `variant:${variant}`) ??
+      list.find(x => x.when == null) ??
+      null
+    );
+  };
   /** A value as one color in a mode. @param {string} v @param {'light' | 'dark'} m */
   const inMode = (v, m) => {
     let x = String(v ?? '').trim();
@@ -13585,7 +13579,6 @@ function badgeStyleProblems(ctx, data, res, base) {
     for (const m0 of modes) {
       const m = /** @type {'light' | 'dark'} */ (m0);
       const ownText = own(/^color$/, variant, m);
-      if (ownText?.when) continue;
       const page = parseColor(inMode('var(--color-background-body)', m));
       if (!page) continue;
       const surface = parseColor(inMode('var(--color-background-surface)', m));

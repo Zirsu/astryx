@@ -496,4 +496,48 @@ describe('the badges dial', () => {
     expect(text).toMatch(/badge \(variant blue/);
     expect(text).toMatch(/badge \(variant info/);
   }, 240_000);
+
+  it("measures a variant's own text on the fill the style draws, and a variant's own setting over the badge's", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('vt', {cwd, like: 'neutral'});
+    await themeEditSet('vt', 'color', '#ffffff', {
+      cwd,
+      on: 'badge',
+      when: 'variant:blue',
+    });
+    const r = /** @type {any} */ (
+      await themeEditSet('vt', 'badges', 'solid', {cwd})
+    );
+    const blue = (/** @type {any} */ data) =>
+      (data.newProblems ?? data.problems ?? [])
+        .map((/** @type {any} */ p) => String(p.problem ?? p.text ?? ''))
+        .filter((/** @type {string} */ t) => /badge \(variant blue/.test(t));
+    // White on the solid blue fill reads in light; the light line is not
+    // given, and its fix is never the dark grey Core's tint would need.
+    expect(blue(r.data).filter(l => / in light/.test(l))).toEqual([]);
+    // A plain badge color set after does not beat the variant's own.
+    const after = /** @type {any} */ (
+      await themeEditSet('vt', 'color', '#111111', {cwd, on: 'badge'})
+    );
+    expect(blue(after.data).filter(l => / in light/.test(l))).toEqual([]);
+    // And the same for the fill.
+    await themeEditSet('vt', 'background-color', '#003978', {
+      cwd,
+      on: 'badge',
+      when: 'variant:teal',
+    });
+    const fill = /** @type {any} */ (
+      await themeEditSet('vt', 'background-color', '#ffffff', {
+        cwd,
+        on: 'badge',
+      })
+    );
+    const teal = (fill.data.newProblems ?? [])
+      .map((/** @type {any} */ p) => String(p.problem ?? p.text ?? ''))
+      .filter(
+        (/** @type {string} */ t) =>
+          /badge \(variant teal/.test(t) && / in light/.test(t),
+      );
+    expect(teal).toEqual([]);
+  }, 240_000);
 });

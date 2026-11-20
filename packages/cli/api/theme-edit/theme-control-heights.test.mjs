@@ -784,4 +784,82 @@ describe('one control height per size', () => {
     );
     expect(partsSetting('mixshow', 'height', '30px')).not.toContain('button');
   }, 240_000);
+
+  it('--only replaces the plain height saved for that control, which would beat its own size token', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('ownplain', {cwd, like: 'neutral'});
+    const data = saved('ownplain');
+    data.settings.push({
+      thing: 'height',
+      value: '31px',
+      source: 'property',
+      on: 'button',
+    });
+    save('ownplain', data);
+    const r = /** @type {any} */ (
+      await themeEditSet('ownplain', 'height', '40px', {
+        cwd,
+        on: 'button',
+        only: true,
+      })
+    );
+    const settings = saved('ownplain').settings;
+    expect(settings.some((/** @type {any} */ x) => x.thing === 'height')).toBe(
+      false,
+    );
+    const own = Object.fromEntries(
+      settings
+        .filter((/** @type {any} */ x) => x.on === 'button')
+        .map((/** @type {any} */ x) => [x.thing, x.value]),
+    );
+    // Its other sizes keep the height it had there.
+    expect(own).toEqual({
+      '--size-element-md': '40px',
+      '--size-element-sm': '31px',
+      '--size-element-lg': '31px',
+    });
+    expect(r.data.notes.join('\n')).toMatch(
+      /it replaces height = 31px on button$/m,
+    );
+  }, 240_000);
+
+  it('--only on a text input narrows a plain height saved on the inputs to the other inputs', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('ownnarrow', {cwd, like: 'neutral'});
+    const data = saved('ownnarrow');
+    data.settings.push({
+      thing: 'height',
+      value: '31px',
+      source: 'property',
+      on: 'inputs',
+    });
+    save('ownnarrow', data);
+    await themeEditSet('ownnarrow', 'height', '40px', {
+      cwd,
+      on: 'text-input',
+      only: true,
+    });
+    const settings = saved('ownnarrow').settings;
+    expect(settings.some((/** @type {any} */ x) => x.on === 'inputs')).toBe(
+      false,
+    );
+    expect(
+      settings.some(
+        (/** @type {any} */ x) => x.thing === 'height' && x.on === 'text-input',
+      ),
+    ).toBe(false);
+    expect(settings).toContainEqual(
+      expect.objectContaining({
+        thing: '--size-element-md',
+        value: '40px',
+        on: 'text-input',
+      }),
+    );
+    expect(settings).toContainEqual(
+      expect.objectContaining({thing: 'height', value: '31px', on: 'selector'}),
+    );
+    expect(partsSetting('ownnarrow', '--size-element-md', '40px')).toEqual([
+      'text-input',
+    ]);
+  }, 240_000);
 });

@@ -76,6 +76,7 @@ import {
   setsControlHeight,
   CONTROL_SIZES,
   partHasWhen,
+  isControlHeight,
   growsWithContent,
   variantsNotGrowing,
   loadTheme,
@@ -6752,6 +6753,69 @@ async function changeOnce(
         }),
       ];
     });
+  // A height kept on one control (--only) replaces the plain heights saved
+  // for that control at its size, which would beat its own size token. One
+  // set on the control alone goes; one set on a group (the inputs) stays on
+  // the group's other parts. One set for every size stays that control's
+  // height at the other sizes, as its own size tokens there.
+  const ownOn = sharedHeight?.own ? String(sharedHeight.setting.on) : null;
+  /** @type {import('./_settings.mjs').Setting[]} */
+  const ownReplaced = ownOn
+    ? data.settings.filter(
+        x =>
+          x !== s &&
+          x.source === 'property' &&
+          !x.state &&
+          isControlHeight(ctx, x) &&
+          (x.when == null || x.when === `size:${sharedHeight?.size}`) &&
+          partsOf(ctx, x).includes(ownOn),
+      )
+    : [];
+  /** @type {string[]} */
+  const ownNarrowed = [];
+  if (ownOn && sharedHeight)
+    data.settings = data.settings.flatMap(x => {
+      if (!ownReplaced.includes(x)) return [x];
+      const others = partsOf(ctx, x)
+        .filter(t => t !== ownOn && partHasWhen(ctx, t, x.when))
+        .map(
+          t =>
+            /** @type {import('./_settings.mjs').Setting} */ ({
+              ...x,
+              on: t,
+              ...(onlyMeans(t) === 'member' ? {only: true} : {}),
+            }),
+        );
+      ownNarrowed.push(...others.map(o => String(o.on)));
+      const value = x.when == null ? carried(String(x.value)) : null;
+      const sizes =
+        value == null
+          ? []
+          : CONTROL_SIZES.filter(
+              z =>
+                z !== sharedHeight.size &&
+                !data.settings.some(
+                  y =>
+                    y.source === 'token' &&
+                    y.thing === `--size-element-${z}` &&
+                    y.on === ownOn,
+                ),
+            );
+      return [
+        ...others,
+        ...sizes.map(
+          z =>
+            /** @type {import('./_settings.mjs').Setting} */ ({
+              thing: `--size-element-${z}`,
+              value: /** @type {string} */ (value),
+              source: 'token',
+              on: ownOn,
+              ...(onlyMeans(ownOn) === 'member' ? {only: true} : {}),
+              ...(x.mode ? {mode: x.mode} : {}),
+            }),
+        ),
+      ];
+    });
   // A setting for both modes replaces the ones made for one mode, which it
   // would otherwise sit under.
   /** @type {import('./_settings.mjs').Setting[]} */
@@ -7249,7 +7313,7 @@ async function changeOnce(
     ...fieldNotes,
     ...(sharedHeight && heightAsked && sharedHeight.own
       ? [
-          `${describe(heightAsked)} is ${heightAsked.on}'s own height at ${sharedHeight.size}: written as ${sharedHeight.token} on ${heightAsked.on} alone, so the other controls keep the height they share there`,
+          `${describe(heightAsked)} is ${heightAsked.on}'s own height at ${sharedHeight.size}: written as ${sharedHeight.token} on ${heightAsked.on} alone, so the other controls keep the height they share there${ownReplaced.length ? `; it replaces ${ownReplaced.map(describe).join(', ')}${ownNarrowed.length ? `, which stays on ${[...new Set(ownNarrowed)].join(', ')}` : ''}` : ''}`,
         ]
       : []),
     ...(sharedHeight && heightAsked && !sharedHeight.own

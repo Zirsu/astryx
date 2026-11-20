@@ -744,8 +744,9 @@ A height set on a control, or on a group of them (a group that
 mixes controls with other parts keeps a plain height), is written as that size's
 token on the `controls` group: the size its `--when` names, `md` without one.
 It replaces the other heights set on controls at that size, and the result
-says so. A replaced height that was set for every size stays every control's
-height at the other sizes, as the value it showed there. A height set with
+says so. A replaced height stays on the parts it reached that are not
+controls, and a replaced height that was set for every size stays every
+control's height at the other sizes, as the value it showed there. A height set with
 `--only` is written as that control's own size token, on it alone. A height
 written as a size token is a length in any CSS unit; a word (`auto`), a
 percentage, or a value that reads its own size token, directly or through
@@ -766,8 +767,9 @@ padding never makes it taller than the other controls at its size: a padding
 set on it reaches only its sides, and a new top or bottom padding alone on it
 is refused. A file input's drop zone (mode `dropzone`) pads itself, so a top
 or bottom padding set on the file input reaches the drop zone. A picture's
-control height is one size token on `controls`. A control
-whose content is taller than its size's height keeps its content's height.
+control height is one size token on `controls`. On a control that grows with its content, the
+size's height is its least height (its min-height), so a control whose
+content is taller than that keeps its content's height.
 
 Rejected: a fixed height on one control, which keeps it apart from the others at every size.
 Rejected: the size tokens for the whole theme, which parts that are not controls (a dialog header) read too.

@@ -2463,7 +2463,12 @@ export function onlyFits(s, ctx) {
     !!on &&
     !groupsOf(ctx)[on] &&
     isControlHeight(ctx, s) &&
-    (groupsOf(ctx).controls ?? []).includes(on)
+    (groupsOf(ctx).controls ?? []).includes(on) &&
+    // (Only where it is written as that control's own size token: a height
+    // in a state or under a variant that is not a size stays a plain
+    // height, which keeps to its part anyway.)
+    !s.state &&
+    (s.when == null || /^size:(sm|md|lg)$/.test(String(s.when)))
   );
 }
 

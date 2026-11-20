@@ -732,4 +732,27 @@ describe('one control height per size', () => {
       ),
     ).toBe(false);
   }, 240_000);
+
+  it('--only on a control height that stays a plain height (a variant that is not a size, a state) is saved without it', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('onlyplain', {cwd, like: 'neutral'});
+    await themeEditSet('onlyplain', 'height', '40px', {
+      cwd,
+      on: 'button',
+      only: true,
+      when: 'variant:secondary',
+    });
+    await themeEditSet('onlyplain', 'height', '42px', {
+      cwd,
+      on: 'button',
+      only: true,
+      state: 'hover',
+    });
+    const settings = saved('onlyplain').settings;
+    expect(settings).toEqual([
+      expect.objectContaining({thing: 'height', when: 'variant:secondary'}),
+      expect.objectContaining({thing: 'height', state: 'hover'}),
+    ]);
+    for (const x of settings) expect(x.only).toBeUndefined();
+  }, 240_000);
 });

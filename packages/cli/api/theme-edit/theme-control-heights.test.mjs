@@ -421,4 +421,23 @@ describe('one control height per size', () => {
       }),
     ).rejects.toMatchObject({code: 'ERR_THEME_NO_EFFECT'});
   }, 240_000);
+
+  it('a word height on a button variant that is not a size stays on that variant', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('variant', {cwd, like: 'neutral'});
+    await themeEditSet('variant', 'height', 'auto', {
+      cwd,
+      on: 'button',
+      when: 'variant:secondary',
+    });
+    expect(saved('variant').settings).toEqual([
+      expect.objectContaining({
+        thing: 'height',
+        value: 'auto',
+        source: 'property',
+        on: 'button',
+        when: 'variant:secondary',
+      }),
+    ]);
+  }, 240_000);
 });

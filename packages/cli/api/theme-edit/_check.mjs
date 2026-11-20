@@ -44,7 +44,6 @@ import {
   coreFallback,
   multipliedTokens,
   INHERITED_TEXT,
-  CONTROL_HEIGHT_PROPS,
 } from './_parts.mjs';
 import {
   AUTO_SPREAD,
@@ -155,7 +154,7 @@ import {
   groupsOf,
   onlyFits,
   growsWithContent,
-  namesControls,
+  sharedControlHeight,
   controlHeightValue,
 } from './_settings.mjs';
 import {isColorToken} from './_compiler.mjs';
@@ -5402,15 +5401,14 @@ function checkOne(
       );
   }
   // A control's height is a size every control shares, which Core reads
-  // inside its own sums: a word (auto) cannot be one. (A saved word height
-  // was built as a plain height, and still is.)
+  // inside its own sums: a word (auto) cannot be one. Only a height set
+  // writes as a size token is refused (one predicate with set): a variant
+  // that is not a size keeps a plain height. (A saved word height was built
+  // as a plain height, and still is.)
   if (
     !unset &&
     !saved &&
-    s.on &&
-    !s.state &&
-    CONTROL_HEIGHT_PROPS.test(kebab(String(thing))) &&
-    namesControls(ctx, s.on) &&
+    sharedControlHeight(ctx, {...s, source: 'property'}) &&
     !controlHeightValue(String(value))
   )
     refuse(

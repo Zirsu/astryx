@@ -4552,6 +4552,28 @@ export function growsWithContent(ctx, part, when = undefined) {
 }
 
 /**
+ * The variants of a control that grows with its content in which it is
+ * drawn without growing (a file input's drop zone, which pads itself), when
+ * it is drawn both ways; none otherwise. A padding set on the whole part
+ * keeps its top and bottom sides there.
+ * @param {Ctx} ctx
+ * @param {string} part
+ * @returns {string[]} each as a `--when` names it (`mode:dropzone`)
+ */
+export function variantsNotGrowing(ctx, part) {
+  if (!growsWithContent(ctx, part)) return [];
+  const attrs = /** @type {any} */ (ctx).C?.MAP?.[part]?.attrs ?? {};
+  for (const [axis, values] of Object.entries(attrs)) {
+    const not = /** @type {unknown[]} */ (values)
+      .map(String)
+      .filter(v => !growsWithContent(ctx, part, `${axis}:${v}`));
+    if (not.length && not.length < /** @type {unknown[]} */ (values).length)
+      return not.map(v => `${axis}:${v}`);
+  }
+  return [];
+}
+
+/**
  * Whether a setting's property is the height of the controls it is set on:
  * a height or a block size, or a least height on controls that grow with
  * their content, whose least height is their height. A least height on a
@@ -7828,6 +7850,13 @@ export function compileTheme(ctx, data, base) {
           for (const [x, v] of Object.entries(sides))
             if (/^(left|right|inline-(start|end))$/.test(x))
               putComp(s, t, camel(`padding-${x}`), v);
+          // (Where it is drawn without growing, a padding on the whole part
+          // keeps its top and bottom sides.)
+          if (s.when == null)
+            for (const when of variantsNotGrowing(ctx, t))
+              for (const [x, v] of Object.entries(sides))
+                if (!/^(left|right|inline-(start|end))$/.test(x))
+                  putComp({...s, when}, t, camel(`padding-${x}`), v);
           continue;
         }
         // A padding on a part whose box reads Core's padding variables is

@@ -679,4 +679,36 @@ describe('one control height per size', () => {
       '--size-element-lg': 'calc(28px + 4px)',
     });
   }, 240_000);
+
+  it('a top padding on the whole file input reaches its drop zone, which does not grow with its content', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('dropall', {cwd, like: 'neutral'});
+    const r = /** @type {any} */ (
+      await themeEditSet('dropall', 'padding-top', '20px', {
+        cwd,
+        on: 'file-input',
+        only: true,
+      })
+    );
+    await themeEditSet('dropall', 'padding', '12px', {cwd, on: 'file-input'});
+    const css = fs.readFileSync(
+      path.join(cwd, 'themes', 'dropall', 'dropall.css'),
+      'utf8',
+    );
+    /** @param {string} sel */
+    const rule = sel =>
+      [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(m => m[1].trim() === sel)
+        .map(m => m[2])
+        .join(';');
+    expect(rule('.astryx-file-input[data-mode="dropzone"]')).toMatch(
+      /padding-bottom:\s*12px/,
+    );
+    expect(rule('.astryx-file-input')).not.toMatch(
+      /padding-(top|bottom|block)[^:]*:/,
+    );
+    expect(r.data.notes.join('\n')).toMatch(
+      /file-input takes them when mode:dropzone/,
+    );
+  }, 240_000);
 });

@@ -572,6 +572,31 @@ describe('one control height per size', () => {
     );
     expect(JSON.stringify(r.data.missed ?? 0)).not.toMatch(/button/);
   }, 240_000);
+  it('a carried height that reads the size tokens keeps the heights it showed at the other sizes', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('carry', {cwd, like: 'neutral'});
+    const data = saved('carry');
+    data.settings.push({
+      thing: 'height',
+      value: 'calc(var(--size-element-sm) + 4px)',
+      source: 'property',
+      on: 'button',
+    });
+    save('carry', data);
+    await themeEditSet('carry', 'height', '31px', {cwd, on: 'button'});
+    const tokens = Object.fromEntries(
+      saved('carry')
+        .settings.filter((/** @type {any} */ x) => x.on === 'controls')
+        .map((/** @type {any} */ x) => [x.thing, x.value]),
+    );
+    // The button was 28px + 4px at every size; it stays so at sm and lg.
+    expect(tokens).toEqual({
+      '--size-element-sm': 'calc(28px + 4px)',
+      '--size-element-lg': 'calc(28px + 4px)',
+      '--size-element-md': '31px',
+    });
+  }, 240_000);
+
   it('a height in any CSS length unit is a control height; a percentage is not', async ctx => {
     if (needBases(ctx)) return;
     await themeEditNew('units', {cwd, like: 'neutral'});

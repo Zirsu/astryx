@@ -123,6 +123,7 @@ import {
   refuseThemeParse,
   ownSourceTokens,
   ownSourceTokenValues,
+  baseTopTokens,
   ownTokenEntries,
   fontOf,
   ownThemeInput,
@@ -6676,6 +6677,41 @@ async function changeOnce(
     heightsLeftOn.push(...kept);
     return kept;
   };
+  /**
+   * A carried height, as the build showed it: every control size token it
+   * reads is read as the theme held it before this change, since this
+   * change writes those tokens (one of them would read itself). Null when
+   * that is not known.
+   * @param {string} v
+   * @returns {string | null}
+   */
+  const carried = v => {
+    let known = true;
+    const out = v.replace(
+      /var\(\s*(--size-element-(?:sm|md|lg))\s*(?:,[^()]*)?\)/g,
+      (_, token) => {
+        const held = String(
+          data.settings
+            .filter(
+              y =>
+                y.source === 'token' &&
+                y.thing === token &&
+                (!y.on || y.on === 'controls') &&
+                !y.when &&
+                !y.state,
+            )
+            .at(-1)?.value ??
+            ownSourceTokenValues(ctx.project.cwd, slug)[token] ??
+            baseTopTokens(ctx.project.cwd, data.like).get(token) ??
+            ctx.project.core.tokenDefaults?.[token] ??
+            '',
+        ).trim();
+        if (!held || /var\(\s*--size-element-/.test(held)) known = false;
+        return held;
+      },
+    );
+    return known ? out : null;
+  };
   // (Of several, the last one is the one the build showed there.)
   const lastEverySize = sharedHeight
     ? heightsReplaced
@@ -6698,15 +6734,12 @@ async function changeOnce(
                 !heightsReplaced.includes(y) &&
                 setsControlHeight(ctx, y, size),
             ) &&
-            // (A value that reads that size's token would read itself.)
-            !new RegExp(`var\\(\\s*--size-element-${size}\\b`).test(
-              String(x.value),
-            ),
+            carried(String(x.value)) != null,
         ).map(size => {
           heightsKept.push(size);
           return /** @type {import('./_settings.mjs').Setting} */ ({
             thing: `--size-element-${size}`,
-            value: String(x.value),
+            value: /** @type {string} */ (carried(String(x.value))),
             source: 'token',
             on: 'controls',
             ...(x.mode ? {mode: x.mode} : {}),

@@ -967,6 +967,11 @@ describe('stripe answers keep to the stripe', () => {
     'odd rows #f9f9f9 but not for tables that are striped',
     'odd rows #f9f9f9 but not on the tables marked isStriped',
     'odd rows #f9f9f9 except the tables marked isStriped',
+    'odd rows #f9f9f9 everywhere but on striped tables',
+    'odd rows #f9f9f9 other than on striped tables',
+    'odd rows #f9f9f9 apart from striped tables',
+    'odd rows #f9f9f9 besides striped tables',
+    'odd rows #f9f9f9 excluding striped tables',
   ])('stripes every table for %s', async question => {
     const {data} = await themeEditHow(question, {cwd, theme: 'q'});
     const commands = (data.results ?? [])

@@ -21006,9 +21006,12 @@ export function draftAnswer(ctx, env, question) {
           const value = c.neg ? 'transparent' : colorFor(c, 'fill');
           // "odd rows #f9f9f9 on striped tables": only the tables the app
           // marks isStriped. ("striped tables" alone asks for the stripes.)
+          // Read from the question as the reader words it, where every
+          // exclusion ("everywhere but", "other than", "besides") is
+          // "except".
           const onStriped =
             /(?<!\b(?:not|except|without)\s)\b(?:on|in|for|of)\s+(?:the\s+|all\s+)?striped\s+tables?\b|(?<!\b(?:not|except|without)\s(?:(?:on|in|for|of)\s+)?(?:the\s+|all\s+)?)\btables?\s+(?:that\s+are\s+|marked\s+)(?:striped|isStriped)\b/i.test(
-              question,
+              q,
             );
           const striped = onStriped ? {state: 'striped'} : {};
           const stripedWhere = onStriped
@@ -21117,7 +21120,7 @@ export function draftAnswer(ctx, env, question) {
               x.on === parityOn &&
               /^background(?:-color)?$/.test(String(x.thing)) &&
               (!x.state || x.state === 'striped') &&
-              x.when === when;
+              (x.when ?? undefined) === when;
             const settings = env.data?.settings ?? [];
             const otherParity = parities.find(v => v !== coreParity);
             // (The theme stripes the other rows itself: "odd rows #f9f9f9

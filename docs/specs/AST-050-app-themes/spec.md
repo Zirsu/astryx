@@ -741,13 +741,18 @@ complex selector, which the editor's census does not measure, keeps its own
 height.
 
 A height set on a control, or on a group of them (a group that
-mixes controls with other parts keeps a plain height), is written as that size's
+mixes controls with other parts keeps a plain height, which gives way on its
+controls to a control height and stays on its other parts), is written as that size's
 token on the `controls` group: the size its `--when` names, `md` without one.
 It replaces the other heights set on controls at that size, and the result
 says so. A replaced height stays on the parts it reached that are not
 controls, and a replaced height that was set for every size stays every
 control's height at the other sizes, as the value it showed there. A height set with
-`--only` is written as that control's own size token, on it alone. A height
+`--only` is written as that control's own size token, on it alone, and
+replaces the plain heights saved for that control at that size; one saved on
+a group stays on the group's other parts. `--only` keeps a height on one
+control only where it becomes that control's own size token: in a state or
+under a variant that is not a size, the height is a plain height. A height
 written as a size token is a length in any CSS unit; a word (`auto`), a
 percentage, or a value that reads its own size token, directly or through
 another saved size token, is refused, and the refusal names the chain. A

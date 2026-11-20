@@ -736,25 +736,36 @@ Buttons, inputs, selectors and input groups line up in a row, so at each
 size (`sm`, `md`, `lg`) every control has the same height. The theme editor's
 `controls` group holds the parts that take their height from the control size
 tokens (`--size-element-sm`, `-md`, `-lg`), on their own box or on the boxes
-of their parts, and are a button, an input or a form control's own part; a complex selector, which the editor's census does not measure, keeps its own height. A
-height set on a control, or on a group of them, is written as that size's
-token on the `controls` group: the size its `--when` names, `md` without
-one. It replaces the other heights set on controls at that size, and the
-result says so; a replaced height that was set for every size stays every
-control's height at the other sizes. A height set with `--only` is written as that control's own size token,
-on it alone, and a height that is not a size (`auto`) is refused. A height set on a part that is not a control (a text area, which sizes
-itself by its rows, or a complex selector) stays on that part and never
-reaches the controls. `show` lists under missed each saved height that
-keeps some controls apart at a size, with the line that makes it every
-control's height there.
+of their parts, and are a button, an input or a form control's own part. A
+complex selector, which the editor's census does not measure, keeps its own
+height.
 
-A control that grows with its content (a selector, a typeahead, a tokenizer)
-keeps Core's top and bottom padding, so a theme's padding never makes it
-taller than the other controls at its size: a padding set on it reaches only
-its sides, and a new top or bottom padding alone on it is refused. A control
-whose content is taller than its size's height keeps its content's height. A file input's field does too;
-its drop zone (mode dropzone) pads itself, so a top or bottom padding set for
-the drop zone reaches it.
+A height set on a control, or on a group of them, is written as that size's
+token on the `controls` group: the size its `--when` names, `md` without one.
+It replaces the other heights set on controls at that size, and the result
+says so. A replaced height that was set for every size stays every control's
+height at the other sizes, as the value it showed there. A height set with
+`--only` is written as that control's own size token, on it alone. A height
+written as a size token is a length in any CSS unit; a word (`auto`), a
+percentage, or a value that reads its own size token, directly or through
+another saved size token, is refused, and the refusal names the chain. A
+height for another variant or for a state stays a plain height. A height set
+on an input that is not a control (a text area, which sizes itself by its
+rows, or a complex selector) stays on that part and never reaches the
+controls.
+
+`show` lists under missed each saved length height that keeps some controls
+apart at a size, with the line that makes it every control's height there. A
+saved height that is not a size has no such line, so it is not listed or
+counted.
+
+A control that grows with its content (a selector, a typeahead, a tokenizer,
+a file input's field) keeps Core's top and bottom padding, so a theme's
+padding never makes it taller than the other controls at its size: a padding
+set on it reaches only its sides, and a new top or bottom padding alone on it
+is refused. A file input's drop zone (mode `dropzone`) pads itself, so a top
+or bottom padding set on the file input reaches the drop zone. A control
+whose content is taller than its size's height keeps its content's height.
 
 Rejected: a fixed height on one control, which keeps it apart from the others at every size.
 Rejected: the size tokens for the whole theme, which parts that are not controls (a dialog header) read too.

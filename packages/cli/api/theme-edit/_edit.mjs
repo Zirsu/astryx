@@ -7626,7 +7626,7 @@ async function changeOnce(
     s.on &&
     /^padding(-(top|bottom|block(-start|-end)?))?$/.test(s.thing)
   ) {
-    const grows = partsOf(ctx, s).filter(t => growsWithContent(ctx, t));
+    const grows = partsOf(ctx, s).filter(t => growsWithContent(ctx, t, s.when));
     if (grows.length)
       notes.push(
         `${grows.join(', ')} ${grows.length > 1 ? 'keep' : 'keeps'} Core's top and bottom padding, so a theme's padding never makes ${grows.length > 1 ? 'them' : 'it'} taller than the other controls: ${/^padding$/.test(s.thing) ? `only the sides of ${s.thing} reach ${grows.length > 1 ? 'them' : 'it'}` : `${s.thing} does not reach ${grows.length > 1 ? 'them' : 'it'}`}`,
@@ -7638,7 +7638,9 @@ async function changeOnce(
     s.on && s.only && onlyMeans(s.on) === 'member' ? familyOf(s.on) : null;
   if (
     family &&
-    !(/^padding/.test(s.thing) && growsWithContent(ctx, String(s.on))) &&
+    !(
+      /^padding/.test(s.thing) && growsWithContent(ctx, String(s.on), s.when)
+    ) &&
     (s.thing === 'spacing' ||
       /^--size-element-/.test(s.thing) ||
       /^(min-|max-)?(height|block-size)$|^padding(-block(-start|-end)?|-top|-bottom)?$/.test(

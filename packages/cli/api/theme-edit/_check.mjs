@@ -5393,7 +5393,7 @@ function checkOne(
     /^padding-(top|bottom|block(-start|-end)?)$/.test(kebab(String(thing)))
   ) {
     const reached = partsOf(ctx, /** @type {any} */ (s));
-    if (reached.length && reached.every(t => growsWithContent(ctx, t)))
+    if (reached.length && reached.every(t => growsWithContent(ctx, t, s.when)))
       refuse(
         E.ERR_THEME_NO_EFFECT,
         `${s.on} keeps Core's top and bottom padding, so a theme's padding never makes it taller than the other controls at its size; ${thing} changes nothing on it. Set its height instead: ${P} set ${slug} height <length> --on ${s.on} (every control's height at that size; add --only for ${s.on} alone).`,

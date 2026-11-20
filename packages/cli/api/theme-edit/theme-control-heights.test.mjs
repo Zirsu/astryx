@@ -572,4 +572,20 @@ describe('one control height per size', () => {
     );
     expect(JSON.stringify(r.data.missed ?? 0)).not.toMatch(/button/);
   }, 240_000);
+  it("a top padding on a file input's drop zone builds: only its field takes its height from the controls", async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('drop', {cwd, like: 'neutral'});
+    await themeEditSet('drop', 'padding-top', '20px', {
+      cwd,
+      on: 'file-input',
+      when: 'mode:dropzone',
+    });
+    const css = fs.readFileSync(
+      path.join(cwd, 'themes', 'drop', 'drop.css'),
+      'utf8',
+    );
+    expect(css).toMatch(
+      /\.astryx-file-input\[data-mode="dropzone"\][^{}]*\{[^{}]*padding-top:\s*20px/,
+    );
+  }, 240_000);
 });

@@ -4520,14 +4520,33 @@ export function membersOf(ctx, name) {
  * where a fixed height (a text input) holds whatever pads it.
  * @param {Ctx} ctx
  * @param {string} part
+ * @param {string | null} [when] the variant a setting is for (`mode:dropzone`)
  */
-export function growsWithContent(ctx, part) {
+export function growsWithContent(ctx, part, when = undefined) {
   if (!(groupsOf(ctx).controls ?? []).includes(part)) return false;
   const at = /** @type {any} */ (ctx).C?.MAP?.[part]?.at ?? {};
+  // (A part drawn in more than one way, a file input's field and its drop
+  // zone, grows only where it is drawn so: a variant the setting names
+  // keeps to the rules drawn for that value.)
+  const terms = when
+    ? String(when)
+        .split(/[+,]/)
+        .map(t => t.trim().split(':'))
+    : [];
+  /** @param {string} cond */
+  const drawnFor = cond =>
+    terms.every(([axis, value]) => {
+      const named = String(cond)
+        .split(',')
+        .map(c => c.split('='))
+        .find(([a]) => a === axis);
+      return !named || named[1] === value;
+    });
   /** @param {string} prop */
   const readsSize = prop =>
-    Object.values(at[prop] ?? {}).some(v =>
-      /var\(\s*--size-element-(sm|md|lg)\b/.test(String(v)),
+    Object.entries(at[prop] ?? {}).some(
+      ([cond, v]) =>
+        drawnFor(cond) && /var\(\s*--size-element-(sm|md|lg)\b/.test(String(v)),
     );
   return readsSize('min-height') && !readsSize('height');
 }
@@ -4539,7 +4558,7 @@ export function growsWithContent(ctx, part) {
  * control of fixed height (a button) only floors it, so it stays that
  * part's own property.
  * @param {Ctx} ctx
- * @param {{thing?: unknown, on?: unknown}} s
+ * @param {{thing?: unknown, on?: unknown, when?: unknown}} s
  */
 export function isControlHeight(ctx, s) {
   const prop = kebab(String(s.thing ?? ''));
@@ -4547,7 +4566,12 @@ export function isControlHeight(ctx, s) {
   if (prop !== 'min-height' || typeof s.on !== 'string') return false;
   const controls = new Set(groupsOf(ctx).controls ?? []);
   const reached = membersOf(ctx, s.on).filter(t => controls.has(t));
-  return reached.length > 0 && reached.every(t => growsWithContent(ctx, t));
+  return (
+    reached.length > 0 &&
+    reached.every(t =>
+      growsWithContent(ctx, t, typeof s.when === 'string' ? s.when : undefined),
+    )
+  );
 }
 
 /** The sizes a control has, each with its own height token. */
@@ -7781,7 +7805,10 @@ export function compileTheme(ctx, data, base) {
         // A control that grows with its content takes its top and bottom
         // padding from its size's height, so it keeps the height the other
         // controls share: only the inline sides of a padding reach it.
-        if (/^padding(-|$)/.test(kebab(s.thing)) && growsWithContent(ctx, t)) {
+        if (
+          /^padding(-|$)/.test(kebab(s.thing)) &&
+          growsWithContent(ctx, t, s.when)
+        ) {
           const sides = paddingSides(kebab(s.thing), String(s.value));
           for (const [x, v] of Object.entries(sides))
             if (/^(left|right|inline-(start|end))$/.test(x))

@@ -862,4 +862,25 @@ describe('one control height per size', () => {
       'text-input',
     ]);
   }, 240_000);
+
+  it('a saved word height is not carried as a size token', async ctx => {
+    if (needBases(ctx)) return;
+    await themeEditNew('wordcarry', {cwd, like: 'neutral'});
+    const data = saved('wordcarry');
+    data.settings.push({
+      thing: 'height',
+      value: 'auto',
+      source: 'property',
+      on: 'button',
+    });
+    save('wordcarry', data);
+    await themeEditSet('wordcarry', 'height', '31px', {cwd, on: 'button'});
+    const after = saved('wordcarry').settings;
+    expect(
+      after.filter(
+        (/** @type {any} */ x) =>
+          /^--size-element-/.test(x.thing) && String(x.value) === 'auto',
+      ),
+    ).toEqual([]);
+  }, 240_000);
 });

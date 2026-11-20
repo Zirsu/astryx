@@ -974,13 +974,13 @@ export function readTraits(pic, scale = 1) {
     const pxOf = (/** @type {any} */ t) => parseFloat(String(t.value));
     const main =
       b && n
-        ? Math.abs(pxOf(b) - pxOf(n)) <= 2 * scale ||
+        ? Math.abs(pxOf(b) - pxOf(n)) <= 2 ||
           groups['button-like'].length >= groups.inputs.length
           ? b
           : n
         : (b ?? n);
     const other = b && n && main === b ? n : b && n ? b : null;
-    const agree = !!other && Math.abs(pxOf(b) - pxOf(n)) <= 2 * scale;
+    const agree = !!other && Math.abs(pxOf(b) - pxOf(n)) <= 2;
     for (const i of [bi, ii].filter(i => i >= 0).sort((x, y) => y - x))
       traits.splice(i, 1);
     const m = /** @type {any} */ (main);

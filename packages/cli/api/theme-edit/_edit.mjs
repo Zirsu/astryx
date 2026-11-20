@@ -161,6 +161,7 @@ import {
   baseRedraws,
   groupsOf,
   membersOf,
+  controlHeightValue,
 } from './_settings.mjs';
 import {
   borderFor,
@@ -6716,7 +6717,8 @@ async function changeOnce(
         return held;
       },
     );
-    return known ? out : null;
+    // (A word height is not a size: it is not carried as a size token.)
+    return known && controlHeightValue(out) ? out : null;
   };
   // (Of several, the last one is the one the build showed there.)
   const lastEverySize = sharedHeight

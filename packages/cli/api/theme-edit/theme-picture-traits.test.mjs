@@ -789,6 +789,25 @@ describe('how <picture>', () => {
     ).toBe(true);
   });
 
+  it('keeps a height the theme sets on a control, which every control takes', async () => {
+    await themeEditNew('ptc', {cwd, like: 'neutral'});
+    await themeEditSet('ptc', 'height', '40px', {cwd, on: 'button'});
+    const d = /** @type {any} */ (
+      (await themeEditHow('look.png', {cwd, theme: 'ptc'})).data
+    );
+    const commands = d.results.flatMap((/** @type {any} */ r) => r.commands);
+    expect(
+      commands.some((/** @type {string} */ c) => /--size-element-md/.test(c)),
+    ).toBe(false);
+    expect(
+      d.unsure.some((/** @type {any} */ u) =>
+        /sets --size-element-md on controls 40px already, which stays/.test(
+          u.text,
+        ),
+      ),
+    ).toBe(true);
+  });
+
   it('renders the offered settings as the results do', async () => {
     const d = /** @type {any} */ (
       (await themeEditHow('look.png', {cwd, theme: 'pt'})).data
